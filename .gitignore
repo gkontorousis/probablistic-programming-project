@@ -1,0 +1,11 @@
+.venv/
+cache/
+references/
+docs/other/
+
+runs/
+*.DS_Store
+
+uv.lock
+
+*.png
