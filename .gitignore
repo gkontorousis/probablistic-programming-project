@@ -9,3 +9,8 @@ runs/
 uv.lock
 
 *.png
+**.svg
+**.jpg
+**.csv
+**.log
+**.npz

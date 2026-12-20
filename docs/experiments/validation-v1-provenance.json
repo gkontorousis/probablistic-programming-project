@@ -1,0 +1,112 @@
+{
+  "run": "validation-v1",
+  "status": "preliminary, pending manual review",
+  "scope": "Validation only. Use source_sha256 for the code identity. The base revision predates the uncommitted implementation.",
+  "redactions": "Local working directory omitted. Local data and cache directories replaced with placeholders.",
+  "command": ".venv/bin/python -B -u -m src.validation runs/validation-v1 --data <local-data-directory>",
+  "source_sha256": {
+    "src/__init__.py": "0d88ceb891b4672c85d9bc3b2b659f16c08917df0c09e0958721485599ce1022",
+    "src/allocation.py": "ab955740b43c2ea9a8a1fbed4b8842373391364a724d227cd5314b6984a5fcf4",
+    "src/allocation_check.py": "67f08f69e144bb29ff65b0ac450aa5a58cec1fa835bcd4cdbd53d50f3f38548e",
+    "src/chaosnli_pilot.py": "fda3b6dec26d9535d25c22756f7014ba721f4bb71d9f76c161e1e546bfe2f10d",
+    "src/data.py": "b40c0d28f142882b2f47151188b88cefe529590959069ef9f24852dc875b0de7",
+    "src/diagnostics.py": "b0e20d1cce172bf52b882e2ffe2121b09322824452fe77a5a2fbd5c820ba0c52",
+    "src/investigate.py": "90ca343a1cb9d1b6b5e2ff58575ea1eb5c63c9548feb96cc0e5d6e26a7bb3b5d",
+    "src/models.py": "674862bd826e23192f99b338f38946413400409b314bc45f438f6f2dd357b130",
+    "src/validation.py": "380da3eee6cb32cec19783f904f298680305c108157a6abcdda7ce05ec4ac232"
+  },
+  "environment": {
+    "python": "3.12.13 (main, Apr 14 2026, 14:33:40) [Clang 22.1.3 ]",
+    "platform": "macOS-26.5-arm64-arm-64bit",
+    "packages": {
+      "numpy": "2.2.6",
+      "scipy": "1.16.3",
+      "pymc": "5.25.1",
+      "pytensor": "2.31.7",
+      "arviz": "0.22.0",
+      "pandas": "2.3.3",
+      "matplotlib": "3.10.9",
+      "xarray": "2026.12.0"
+    },
+    "PYTENSOR_FLAGS": "base_compiledir=<local-pytensor-cache>",
+    "MPLBACKEND": "Agg",
+    "MPLCONFIGDIR": "<local-matplotlib-cache>",
+    "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "revision": "eb7cc18dbfa0f161d93a2b22c7856ca0faafcf2b",
+  "data_sha256": {
+    "chaosNLI_snli.jsonl": "99f9015ddda7d85f66a087452bc30d53974314fe27e7d589e2f41ad44bd509c1",
+    "chaosNLI_mnli_m.jsonl": "8eb49b589488e7b1a9ec95fb8a864bd50f0509b4f808eed0aed3f8167617664d"
+  },
+  "split_seed": 42,
+  "sampling": {
+    "draws": 1000,
+    "tune": 1000,
+    "chains": 4,
+    "cores": 1,
+    "random_seed": 47
+  },
+  "target_accept": {
+    "source": 0.95,
+    "mixture": 0.93
+  },
+  "replay_seeds": [
+    1000,
+    1099
+  ],
+  "budgets": [
+    1,
+    2,
+    5,
+    10
+  ],
+  "cap": 20,
+  "bootstrap_seed": 29,
+  "bootstrap_replicates": 1000,
+  "panel_seed": 733,
+  "panel_replicates": 1000,
+  "recovery_seed": 841,
+  "bootstrap_columns": [
+    "mixture_allocation",
+    "mixture_minus_source",
+    "empirical_minus_mixture",
+    "empirical_allocation",
+    "empirical_policy_mixture_predictor",
+    "quota_mixture",
+    "latent_mixture",
+    "source_policy_mixture_predictor"
+  ],
+  "base_revision_at_run": "97273b2f7c23f0d60583aee8d14a7bb1417196b5",
+  "artifact_sha256": {
+    "artifacts/bootstrap.npy": "28387334b416808e45e7507e8c60b9cf40bedcce472e0793e2f80d76b5e4f17a",
+    "artifacts/calibration.csv": "7d3d32341a0513ac9519272adc9afa9c5d2142ccf3c4e63cc7040e41126b3f82",
+    "artifacts/chain_stability.csv": "9970952c996b8de2dd3029f508238110094423075c717d72a0ebf1dfc21550fd",
+    "artifacts/contrasts.csv": "de7776bb999dfb6e0d582c23c28edcedce8d1e68f82f9d8aa108d1ff45072908",
+    "artifacts/generators.csv": "daa814b394dbce4a5cf0635ae2c2b1a71a2b77d292e263d2ff7f6d2399072282",
+    "artifacts/intervals.csv": "c38b402675b06d3fb25e0028e96c373560886b617b1c48b6fd8fae253513b1c7",
+    "artifacts/mixture.npz": "3ff63ee56fa596381770f8c7ab5da515794be0ce7d9cb562e645bff5c350247b",
+    "artifacts/mixture_chains.npz": "28f4b007b83468184f3f72b88b08c3c26c85133b3ee6673cf28c2a4c58c4de97",
+    "artifacts/mixture_parameters.csv": "b5abeb101b83aa6cbd87b960f7f24f051a6e321ff53d010d80f3fc568ffad08d",
+    "artifacts/mixture_sampler.csv": "234d34417632601ee0cae13449eb4d7c227b6770cf6c0e0dbddea4b28028b145",
+    "artifacts/panel_checks.csv": "e0df71cb591323af50d64c295a2d47aacf6b19693db1f0ed8191313f64a098ea",
+    "artifacts/recovery/mixture_chains.npz": "eb8b7b8403e3ea24e94442d954795a7d186c4ac9a602384be42e8886717e20d5",
+    "artifacts/recovery/mixture_parameters.csv": "5e7d392ca181d540b7f784b360988a46110b0fdb0dcaed4f6b3659876753620d",
+    "artifacts/recovery/mixture_sampler.csv": "ef59adc43e0bb31b8ea9111cd45ceebd5f79c491d5aee63f61f5b9e96ccf51d9",
+    "artifacts/recovery/recovery.csv": "3965093421784fb01b617d73f0a68e42af8e41bf0e4653eb9a1a64dd53a1c55b",
+    "artifacts/recovery/truth.npz": "12a5428afefce7f008d4652c73aa321c35fdea399557031e7dd745fe02911801",
+    "artifacts/replays.csv": "13b868ff207eb5ec255dceaa339f515d98bf64e6e7848148914d4e7108b3375d",
+    "artifacts/risks.csv": "8ef7d6cd662bbafe6c61d8bdd0623bacf9b05c921c8d8043b84db1d2b85871c3",
+    "artifacts/source.npz": "6be9dd300458ded89f0e45e394eb7f9ca93bd0a9bfa01e7a0d6ed630c4fd3155",
+    "artifacts/source_chains.npz": "61281b1299c3768be415bd02b38d380ae8230bbf36a29e9ee95465b34c09ec58",
+    "artifacts/source_parameters.csv": "f09c1a4a7dc42be6d0c91127b51ccb524561ec1910cdb5a54fbd72df8df718f6",
+    "artifacts/source_sampler.csv": "79f6bdeeaa00d64ce38565b5461d011fd3d5790ec715d7fc3eaf27b4bdc38bb2",
+    "artifacts/split.csv": "b4860dbb386209651d4de525e8f07206530d02ec419ad75ad7081b7069a9e7e5"
+  },
+  "snapshot_analysis_sha256": {
+    "src/eda/plot_allocation.py": "cca26589fbdc3749c06509856df0377ee756ee8fd268e8ac4345b78c3548f7b2",
+    "src/eda/plot_robustness.py": "7b8d3580b0863b011cbf0d8ed86bf007e6802f5948af32e98774e0202b88ff11",
+    "src/eda/plot_validation.py": "b5a12fbc3fb56e829b8001228c92762de031ccd98bc2101465bcaa699a29fc0f",
+    "src/eda/summarize.py": "f37f6d3c0ba5ec79b1e1e8110ea2c4c93bf8e5a0bdd97dc357e49227b5e86b81"
+  },
+  "local_run_config_sha256": "c693ed40ea4a20d17a73684fc7e8c747e6f4df4f1af6f769e9469b1e0e23c35d"
+}

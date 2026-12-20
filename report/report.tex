@@ -1,0 +1,218 @@
+\documentclass{article}
+\usepackage[accepted]{icml2025}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx,microtype}
+\usepackage[colorlinks=true,allcolors=blue,pdftitle={Which sentence pair deserves the next vote?}]{hyperref}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Dir}{\mathrm{Dir}}
+\newcommand{\cat}{\mathrm{Categorical}}
+\newcommand{\Mult}{\mathrm{Multinomial}}
+\newcommand{\captext}[1]{\par{\small #1\par}}
+\newcommand{\refentry}[3]{\par\hangindent=1.5em\hangafter=1 #1. \href{#2}{#3}\par}
+\raggedbottom
+\title{Which Sentence Pair Deserves the Next Vote?\\Bayesian Prediction and Adaptive Annotation in Natural Language Inference}
+\author{Research report \\ McGill University}
+\begin{document}
+\maketitle
+\begin{abstract}
+A researcher can spend the same annotation budget by collecting five judgments on every sentence pair or by requesting extra judgments selectively. We ask whether a model that predicts human responses well can also identify where another response would help most. We fit a corpus-specific Dirichlet prior and a constrained two-component mixture to 1,863 densely annotated ChaosNLI pairs. We derive a one-step acquisition rule from the joint predictive distribution of two future votes. On 631 validation pairs at five votes per item on average, changing the predictor reduced log loss by 0.00855 nats per vote. Adaptive allocation with that predictor reduced it by a further 0.00063, with a premise-bootstrap interval spanning zero. We investigate this difference by testing a more flexible prior, measuring the value of a fifth vote directly and changing the distribution that generates synthetic judgments.
+\end{abstract}
+
+\section{Introduction}
+Suppose a premise says that two people are sitting at a restaurant. The hypothesis says they are having dinner. One reader might infer dinner from the setting. Another might point out that lunch is equally plausible. A majority label tells us which reading won. A distribution of judgments tells us how likely another reader is to agree.
+
+In natural language inference (NLI), a reader labels the hypothesis as entailed by the premise (E), neutral (N) or contradictory (C). Consider five votes split $(3,2,0)$. Raw frequencies predict zero probability of contradiction. Even if five percent of comparable readers would choose C, a panel of five would miss it with probability $0.95^5\approx 0.77$. A useful estimator needs to account for responses that a small panel can miss.
+
+The allocation problem asks a further question. If a split is close, should we buy another vote? Imagine two pairs whose next responses are equally unpredictable. For one, we have substantial evidence of a stable split. For the other, we have little evidence and several plausible splits. A new judgment may change the second prediction much more. Distinguishing disagreement among readers from uncertainty about its distribution is central to deciding where to spend a vote.
+
+We study a fixed collection of sentence pairs. We first vary the predictor at equal annotation depth. We then hold the predictor fixed and vary the acquisition policy. Finally, we compare the benefits implied by the fitted model with benefits measured on withheld human votes. This separates a gain from estimating response probabilities more accurately from a gain due to collecting different data.
+
+\section{Observations and modeling assumptions}
+\subsection{What a vote represents}
+ChaosNLI provides 100 judgments for each of 1,514 SNLI and 1,599 matched MNLI pairs \cite{nie}. Inclusion in these subsets required exactly three of five votes for the leading label in a separate annotation panel. We use the 100 newly collected judgments for training and replay. The selection panel would bias a five-vote experiment because its degree of agreement was fixed by construction.
+
+There are 2,627 distinct premises, 455 of which recur. We partition premise strings within each corpus (seed 42), giving 1,863 training, 631 validation and 619 reserved test pairs. All hypotheses with the same premise stay together. The predictor sees corpus identity and revealed counts. It receives no text features. The population of interest is comparable readers responding to similarly selected items under comparable instructions.
+
+Let $p_i=(p_{iE},p_{iN},p_{iC})$ be the response probabilities for pair $i$. Conditional on $p_i$, we model the votes as independent categorical draws. Thus, for a panel of $m$ readers, the counts $c_i$ satisfy
+\[
+\begin{aligned}
+c_i\mid p_i &\sim \Mult(m,p_i),\\
+P(c_i\mid p_i) &= \frac{m!}{\prod_k c_{ik}!}\prod_k p_{ik}^{c_{ik}}.
+\end{aligned}
+\]
+Counts suffice under this assumption. The data cannot tell us whether a particular reader is consistently lenient or whether two readers shared a rationale. Ambiguity, differing assumptions and annotation artifacts can all contribute to the same split \cite{jiang}.
+
+\subsection{Why use a distribution over probability vectors?}
+Pooling all votes in a corpus would erase item differences. Fitting each item in isolation gives unstable estimates at low depths. A Dirichlet prior $p_i\mid s\sim\Dir(a_s)$ shares information across pairs from corpus $s$ while allowing each pair to have its own probabilities. The parameter $a_s$ has positive entries, total concentration $A_s=\sum_k a_{sk}$ and mean $\mu_s=a_s/A_s$. After observing $n$ votes with counts $y$, the next response has probabilities
+\[
+q_k(y)=\frac{a_{sk}+y_k}{A_s+n}
+=\frac{A_s}{A_s+n}\mu_{sk}+\frac{n}{A_s+n}\frac{y_k}{n},\quad n>0.
+\]
+The sum $A_s$ controls how strongly the corpus pulls estimates toward its mean. For example, illustrative pseudocounts $(3,2,1)$ turn $(3,2,0)$ into a prediction of $1/11$ for C. This regularization decreases as judgments accumulate.
+
+A single Dirichlet imposes a testable restriction. For $j\ne k$,
+\[
+\operatorname{Cov}(p_{ij},p_{ik}\mid s)=-\frac{\mu_{sj}\mu_{sk}}{A_s+1}.
+\]
+Once the mean is specified, the same scale controls all three pairwise covariances. An example pool containing several qualitatively different kinds of splits can violate this restriction. Separate priors by corpus allow different baseline frequencies and dispersion without requiring a common annotation population.
+
+\section{Modeling more than one kind of disagreement}
+\subsection{Why two components?}
+Jiang and de Marneffe \citet[Table 4]{jiang} examine 604 high-disagreement MNLI items in ChaosNLI. With fewer than 60 votes for the leading class and at least 20 votes required to count a class as present, 291 items show E and N, 205 show N and C, 32 show E and C and 76 show all three. Neutral frequently participates in both common two-label patterns. This is descriptive evidence from the same benchmark, so it motivates a modeling assumption without independently validating it.
+
+We let one component favor E over C on average and let the other favor C over E. Neutral is free to dominate either. For each corpus $s$ draw $w_s\sim\mathrm{Beta}(2,2)$ and write $\pi_s=(w_s,1-w_s)$. For each component $z$ draw independent $b_{sz},u_{sz}\sim\mathcal N(0,1)$ and $d_{sz}\sim\mathrm{HalfNormal}(1)$. Suppressing subscripts on the right,
+\[
+\begin{aligned}
+\log a_{sz} &= (b+t_zd,\ u,\ b-t_zd), && t_1=1,\ t_2=-1,\\
+z_i\mid s &\sim \cat(\pi_s), && p_i\mid s,z_i\sim\Dir(a_{s z_i}).
+\end{aligned}
+\]
+
+The log scale ensures positivity. The ratio of the component means for E and C is $\exp(2t_zd)$, so the sign rule assigns each component a stable interpretation. The shared offset $b$ controls their scale relative to neutral, while $u$ sets the neutral pseudocount. The half-normal permits small gaps, and the symmetric Beta prior mildly discourages empty components without selecting a preferred direction. The unit scales are regularizing choices. They affect the induced distribution of total concentration and deserve sensitivity checks.
+
+Mixing adds a covariance term from variation between component means. It can capture different distributions of the remaining votes after observing E or C. The cost is a restriction to two oppositely ordered components. These are families of item distributions. Neither component identifies a type of reader. The one-prior baseline uses three independent standard normal log concentrations per corpus. Its comparison with the mixture measures the whole change in structure and priors.
+
+\subsection{A flexible check using the training panels}
+To assess how much the two-component restriction matters, we also construct a training-based prior with one equally weighted component for each training item $j$ in corpus $s$:
+\[
+G_s^{\rm emp}=\frac{1}{M_s}\sum_{j:s_j=s}\Dir(c_j+\tfrac12\mathbf 1).
+\]
+Each term is the conjugate posterior from a 100-vote panel with a symmetric half-count prior. The half-count keeps every category possible. The resulting density places mass near common training splits, smoothing each point according to its sampling uncertainty. This empirical prior can reproduce fine structure that two broad components miss. It may also carry panel noise into the prior and favors patterns frequent in this particular sample. We therefore treat it as an exploratory comparison on separate validation items.
+
+
+\section{Inference and the value of another response}
+\subsection{Marginalize the local variables}
+For counts $y$ of total size $n$ and concentration vector $a$ of sum $A$, integrating the multinomial likelihood against the Dirichlet density gives the Dirichlet--multinomial mass \cite{holmes}
+\[
+D(y;a)=\frac{n!}{\prod_k y_k!}\frac{\Gamma(A)}{\Gamma(A+n)}
+\prod_k\frac{\Gamma(a_k+y_k)}{\Gamma(a_k)}.
+\]
+We sum out the two possible assignments. Each training item contributes $\log\sum_z \pi_{sz}D(c_i;a_{sz})$ to the log likelihood, evaluated using log-gamma and log-sum-exp. This leaves just 14 continuous parameters for two corpora. The gamma ratios and mixture sum prevent a simple conjugate population update. We use PyMC's No-U-Turn Sampler \cite{nuts} for these parameters.
+
+\subsection{Update an item as votes arrive}
+We freeze the fitted population distribution and treat each new pair independently. Index training posterior draws by $l$. Conditional on a draw and a component, conjugacy adds the observed counts to the pseudocounts. Bayes' rule also updates the relative plausibility of each draw and component,
+\[
+\begin{aligned}
+r_{lz}(y)&=\frac{\pi^{(l)}_{sz}D(y;a^{(l)}_{sz})}
+{\sum_{h,j}\pi^{(h)}_{sj}D(y;a^{(h)}_{sj})},\\
+\beta_{lz}&=a^{(l)}_{sz}+y, & B_{lz}&=\sum_k\beta_{lz,k}.
+\end{aligned}
+\]
+Normalizing jointly lets a string of E votes favor both E-heavy components and population draws that predict such a string. The next-vote probabilities are $q_k(y)=\sum_{l,z}r_{lz}\beta_{lz,k}/B_{lz}$. The empirical prior uses one index over training items with equal initial weights.
+
+\subsection{Derive the decision from the scoring rule}
+Let $X$ be a purchased vote and $V$ a distinct future vote on the same pair. Both depend on $p_i$. The Dirichlet second moment yields
+\[
+\begin{aligned}
+J_{ab}&=P(X=a,V=b\mid y)=\E[p_{ia}p_{ib}\mid y]\\
+&=\sum_{l,z}r_{lz}\frac{\beta_{lz,a}(\beta_{lz,b}+\mathbf 1[a=b])}{B_{lz}(B_{lz}+1)}.
+\end{aligned}
+\]
+After purchasing $a$, the new prediction is $q_b(y+e_a)=J_{ab}/q_a(y)$, where $e_a$ adds one count. The expected log score improvement under this model is therefore
+\[
+\begin{aligned}
+U(y)&=\sum_{a,b}J_{ab}\log\frac{q_b(y+e_a)}{q_b(y)}\\
+&=\sum_{a,b}J_{ab}\log\frac{J_{ab}}{q_a(y)q_b(y)}=I(X;V\mid y).
+\end{aligned}
+\]
+This specializes predictive information gain \cite{epig} to a fixed collection of $N$ equally weighted items. Buying a vote changes one forecast, so the expected reduction in mean loss is $U/N$. We greedily choose the largest eligible $U$. This gives a one-step decision with no guarantee of optimality across the entire budget. If $p_i$ were known, $J_{ab}=q_aq_b$ and $U=0$ even for a perfectly even split.
+
+\section{Validation experiment}
+\subsection{A common budget and a common target}
+For each pair we permute its 100 judgments, reserve 80 for scoring and make the other 20 available in order. Every policy sees one vote per pair and then buys $4N$ more, giving 3,155 votes across 631 validation pairs. An item can receive at most 20. The training panels are a fixed resource outside this budget. A replay shares vote streams, hidden counts $h_i$ and tie priorities across policies.
+
+We predict each hidden judgment using only the final revealed counts $y_i$ and corpus. We score the predictive mixture once per vote, with natural logarithms,
+\[
+L=-\frac{1}{80N}\sum_i\sum_k h_{ik}\log q_{ik}(y_i).
+\]
+For a true response distribution $p$, expected log loss is $H(p)+D_{\rm KL}(p\Vert q)$. This rewards accurate probabilities even when two forecasts have the same leading label. The score measures marginal single-vote prediction. It gives each item the same weight regardless of spending.
+
+\subsection{How much do the estimates vary?}
+We average differences over 100 paired permutations (seeds 1000--1099). For the primary contrast, the standard error across replays is 0.000312 nats. This measures Monte Carlo precision on these panels \cite{morris}. To assess sensitivity to which premises were sampled, we also resample the 526 premises within corpus 1,000 times, retaining all hypotheses and replay streams for each sampled premise. We rerun the allocation at five votes per pair in each resampled pool and take percentiles of the replay-averaged differences. Resampling final scores alone would ignore competition for the budget.
+
+\begin{table}[t]
+\caption{Validation differences in nats per hidden vote. Negative values favor the first condition. The primary row holds the mixture predictor fixed; the last two comparisons are exploratory.}
+\label{tab:validation}
+\centering\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}p{0.82in}rrrr@{}}
+\toprule
+Comparison & Loss & $\Delta$ & Low & High\\
+\midrule
+Mixture vs. single & 0.756031 & $-.00855$ & $-.01079$ & $-.00647$\\
+Mixture policy vs. equal & 0.755400 & $-.00063$ & $-.00214$ & $+.00093$\\
+Empirical vs. mixture & 0.752797 & $-.00323$ & $-.00477$ & $-.00152$\\
+Empirical policy vs. equal$^*$ & 0.751311 & $-.00149$ & $-.00284$ & $-.00020$\\
+\bottomrule
+\end{tabular}
+\par\smallskip
+\footnotesize $^*$Both policies use the empirical predictor. Differences use unrounded scores.
+\end{table}
+
+The single prior scores 0.764578. The mixture lowers this by about 1.1\% at equal depth. Its adaptive policy lowers loss by just 0.08\% relative to five each and wins 57 of 100 replays. The primary interval allows both a small benefit and a small cost. The empirical result is a candidate for independent evaluation. The intervals condition on the training fit and observed panels and omit selection across models, reader effects and training variability.
+
+\section{Where the model's predictions break down}
+\subsection{A check on the shape of disagreement}
+For each corpus we simulate 1,000 datasets of the training size, drawing independently from the fitted population distribution per item and then drawing 100 responses. Among panels with fewer than 60 votes for the leading label, how often do all three labels receive at least 20 votes? This statistic probes whether the fitted components put too much mass away from the edges of the probability simplex.
+
+In SNLI the observed share is 6.8\%, while the mixture's median is 18.5\% (central 95\% of replications, 13.7--23.5\%). In MNLI it is 13.3\% against 20.5\% (16.7--25.0\%). Empirical-prior medians are 7.6\% and 14.2\%. That agreement is partly built in because the training panels define its components. The validation scores give a separate check on prediction.
+
+\subsection{Does the model know the value of a fifth vote?}
+We can measure one-step gains on real panels without assuming the mixture is correct. For each four-vote count vector $y$, weight panel $i$ by its probability of producing that prefix under sampling without replacement, $\omega_i(y)=\prod_k \binom{c_{ik}}{y_k}\,/\,\binom{100}{4}$. Write $r_i=c_i-y$ and $R=96$. For possible prefixes, the average gain over all ordered pairs of distinct remaining positions is
+\[
+g_i(y)=\sum_{a,b}\frac{r_{ia}(r_{ib}-\mathbf 1[a=b])}{R(R-1)}
+\log\frac{q_b(y+e_a)}{q_b(y)}.
+\]
+We compare $U(y)$ with $\sum_i\omega_i(y)g_i(y)/\sum_i\omega_i(y)$ within each corpus. Only the evaluator uses full validation panels. Prefixes are weighted by their natural frequency under uniform sampling.
+
+\begin{center}
+\includegraphics[width=.97\linewidth]{fifth-vote.pdf}
+\end{center}
+\captext{\textbf{Figure 1.} Each circle shows one four-vote pattern in E, N, C order. Area tracks its frequency. The dashed line marks exact agreement. Values are in thousandths of a nat per future vote.}
+
+Mean predicted and measured gains are close (SNLI 0.0192 vs.\ 0.0189, MNLI 0.0139 vs.\ 0.0142). Yet in MNLI the model values $(0,4,0)$ above $(1,3,0)$, while the panel estimates reverse that order. Rare patterns are especially noisy. This descriptive check concerns uniform four-vote histories, which can differ from those reached by a sequential policy.
+
+\section{Sensitivity and interpretation}
+\subsection{What changes when the simulated population changes?}
+A simulation can reveal how much of the policy's apparent benefit relies on the assumed population \cite{callahan}. We generate 100 pools of 631 independent items per prior, preserving validation corpus sizes. For each item we sample a component from the predictive prior, draw $p_i$, and simulate 20 available votes. We hold the mixture predictor fixed and vary the allocator and generator. Conditional on the purchased history, a future label has generator prediction $q^G$. We integrate out that label and score $-\sum_k q^G_k\log q_k$. This also works when predictor and generator differ.
+
+\begin{table}[t]
+\caption{Policy loss minus equal allocation at five votes on average, with the same mixture predictor. Parentheses give paired Monte Carlo standard errors.}
+\label{tab:simulation}
+\centering\small
+\begin{tabular}{p{1.05in}p{0.85in}p{0.85in}}
+\toprule
+Vote source & Mixture & Empirical\\
+\midrule
+Mixture simulation & $-.004081$ (.000227) & $-.002965$ (.000210)\\
+Empirical simulation & $-.002052$ (.000228) & $-.003144$ (.000197)\\
+Human panels & $-.000631$ & $-.001632$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Changing the generator roughly halves the mixture policy's estimated benefit and reverses the ordering of the two policies. Even the empirical generator implies more benefit for the mixture rule than observed. This demonstrates sensitivity to the prior. It cannot establish that excess three-way disagreement caused the gap on real panels. The simulations also omit shared premises and repeat readers.
+
+\subsection{Who receives the budget?}
+The main rule buys 5.75 votes per SNLI pair on average. Compared with equal allocation, SNLI loss falls by 0.01085 and MNLI loss rises by 0.00911. Requiring a separate budget of $5N_s$ in each corpus yields a similar pooled change ($-0.000613$) with small improvements in both. The pooled objective tolerates a trade-off a curator may find unacceptable.
+
+High predictive entropy $H(q)$ alone performs poorly (loss 0.792973). It rewards unpredictable votes even when another response has little value. Acquiring information about $p_i$, measured by $H(q)-\E[H(p_i)\mid y]$, scores 0.754914. The single-prior acquisition rule scores 0.754944. Both point estimates beat the mixture policy with the same predictor. The small gaps and number of comparisons make a ranking premature.
+
+\subsection{Conclusion}
+The clearest improvement comes from estimating response probabilities at a fixed annotation depth. We find limited evidence for reallocating votes with the two-component model. The flexible prior merits a held-out comparison, and equal allocation remains a credible default. All reported human-panel results are exploratory validation evidence. The 619 reserved pairs remain unscored.
+
+\section{Related work and implementation details}
+\subsection{What the project contributes}
+Nie et al.\ \cite{nie} collected dense panels that make this replay possible. Jiang and de Marneffe \cite{jiang} studied linguistic and annotation-related reasons for disagreement. We use the prevalence of E--N and N--C splits to motivate a constraint on component means. The constraint is an inductive bias, and the observed excess of simulated three-way splits makes its limitations measurable.
+
+Gruber et al.\ \cite{gruber} study how the number of labels affects the stability of inferred NLI class boundaries using a mixture model. Here, even within a component, each pair draws its own continuous probability vector. The target is another response on a partially labeled item. This distinction also separates the decision problem from crowd labeling aimed at identifying the correct class \cite{chen}.
+
+Dirichlet--multinomial mixtures \cite{holmes} and expected predictive information gain \cite{epig} are established methods. Our contribution is to combine a corpus-specific, directionally constrained model with an exact two-vote calculation conditional on the fitted prior, then test its decisions against real panels. The crossed simulation and the fifth-vote comparison examine where those decisions are sensitive to the assumed distribution of disagreement.
+
+\subsection{Computation and diagnostics}
+We used four sequential NUTS chains per fit, each with 1,000 warmup and 1,000 retained draws (seed 47, target acceptance 0.95 for the single prior and 0.93 for the mixture). Both had zero divergences. Maximum rank $\widehat R$ was 1.0026 and 1.0039, respectively, with minimum bulk effective sample sizes of 2,735 and 1,877. These summaries address sampling behavior. They leave the adequacy of the population model open.
+
+The mixture fit took 27.8 seconds locally. We group identical count vectors during fitting. For three labels and a cap of 20 votes, there are just $\sum_{n=0}^{20}\binom{n+2}{2}=1{,}771$ count states per corpus. We precompute the predictive probabilities and priorities, verifying marginalization, symmetry and the one-vote update identity. Each purchase then requires a table lookup and an update to the priority queue.
+
+\bibliographystyle{icml2025}
+\bibliography{references}
+\end{document}
