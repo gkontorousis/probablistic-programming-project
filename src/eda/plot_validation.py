@@ -5,11 +5,11 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
+from ..units import read_scores
 
 
 def intervals(folder, destination):
-    frame = pd.read_csv(folder / "intervals.csv").set_index("contrast")
+    frame = read_scores(folder / "intervals.csv").set_index("contrast")
     groups = [
         ("Changing predictor at five votes each", [
             ("mixture_minus_source", "Mixture vs. single prior"),
@@ -38,8 +38,8 @@ def intervals(folder, destination):
             ax.scatter(row.difference, y, color=color, s=44, zorder=3)
         ax.set_yticks(range(len(entries)), [title for _, title in entries])
         ax.set_ylim(len(entries)-.5, -.5)
-        ax.set_xlim((-12, 1) if len(entries) == 2 else (-4, 1.4))
-    fig.text(.035, .075, "Change in log loss in thousandths of a nat per vote. Negative favors the first condition.", fontsize=10)
+        ax.set_xlim((-17, 1.5) if len(entries) == 2 else (-5, 2))
+    fig.text(.035, .075, "Change in log loss in thousandths of a bit per vote. Negative favors the first condition.", fontsize=10)
     fig.text(.035, .03, "*Both policies use the empirical predictor here. All other policy rows use the mixture.", fontsize=9)
     fig.savefig(destination, metadata={"Date": None})
     plt.close(fig)

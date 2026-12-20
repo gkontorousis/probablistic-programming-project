@@ -34,7 +34,7 @@ def save_diagnostics(trace, name, output):
 def moments(grid, alpha, mass):
     from .allocation import posterior_table
     q, joint, _, evidence = posterior_table(grid, alpha.reshape(-1, 3), mass.ravel())
-    gain = (joint * np.log(joint / (q[:, :, None] * q[:, None, :]))).sum(axis=(1, 2))
+    gain = (joint * np.log2(joint / (q[:, :, None] * q[:, None, :]))).sum(axis=(1, 2))
     return joint, gain, evidence
 
 

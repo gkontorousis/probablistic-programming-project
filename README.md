@@ -1,10 +1,16 @@
 # Which sentence pair deserves the next vote?
 
-**Preliminary validation version · Pending manual review.** The 619 test pairs remain reserved. See the [review findings](docs/experiments/validation-v1-review.md) and [run provenance](docs/experiments/validation-v1-provenance.json).
+**Preliminary validation version · Pending manual review.** The 619 test pairs remain reserved. See the [review findings](docs/experiments/validation-v1-review.md) and [run provenance](docs/experiments/validation-bits-01-provenance.json).
 
 A Bayesian model predicts human judgments on natural language inference pairs. We test whether the same model can spend a fixed budget of additional votes effectively.
 
 [Project plan](docs/project-plan.md) · [Validation findings](docs/experiments/validation-v1.md) · [Draft notes](docs/report-draft.md) · [Data audit](docs/eda/chaosnli.md)
+
+## Units
+
+All predictive losses, entropies, gains, differences, standard errors and interval endpoints use **bits per vote**. A vote given probability 0.5 costs one bit. Training still uses natural log densities so the posterior stays unchanged. A millibit is 0.001 bits.
+
+New runs record `score_unit` in `config.json` and write `artifacts/score_unit.txt`. Standalone scripts also write the unit marker. The [score readers](src/units.py) convert unmarked historical results from nats by dividing by $\ln 2$. They leave probabilities, vote counts, rankings and sampler diagnostics unchanged. Keep the marker with the score files when copying a run.
 
 ## Reproduce the validation study
 
@@ -14,11 +20,12 @@ Use Python 3.12 and uv from the repository root. Direct dependencies are pinned 
 uv sync
 uv run python -m unittest discover -s tests -v
 uv run python -m src.validation runs/validation-reproduction
+uv run python -m src.chaosnli_pilot  # supplementary fixed-depth study
 ```
 
 The tests use small fixtures. The validation command fits three models on CPU, including a recovery fit on simulated panels. It took about two minutes on the development machine with a warm compilation cache. Each invocation requires a fresh run directory. The validation command deliberately excludes all 619 reserved panels from model fitting and scoring.
 
-The loader downloads the two ChaosNLI JSONL files from a [pinned mirror](https://huggingface.co/datasets/earino/chaosnli/tree/eb7cc18dbfa0f161d93a2b22c7856ca0faafcf2b/raw) and checks their SHA-256 digests. For offline execution, append `--data /path/to/directory` containing `chaosNLI_snli.jsonl` and `chaosNLI_mnli_m.jsonl`. See [Nie et al.](https://aclanthology.org/2020.emnlp-main.734/) for the collection protocol.
+The loader downloads the two ChaosNLI JSONL files from a [pinned mirror](https://huggingface.co/datasets/earino/chaosnli/tree/eb7cc18dbfa0f161d93a2b22c7856ca0faafcf2b/raw) and checks their SHA-256 digests. For offline execution, pass `--data /path/to/directory` to `src.validation` or the directory alone to `src.chaosnli_pilot`. The directory should contain `chaosNLI_snli.jsonl` and `chaosNLI_mnli_m.jsonl`. See [Nie et al.](https://aclanthology.org/2020.emnlp-main.734/) for the collection protocol.
 
 ## Read a run
 
@@ -43,5 +50,7 @@ uv run python -m src.eda.plot_validation runs/validation-reproduction/artifacts 
 uv run python -m src.eda.plot_allocation runs/validation-reproduction/artifacts
 uv run python -m src.eda.plot_robustness runs/validation-reproduction/artifacts
 ```
+
+To refresh the figure embedded in the ICML report, add `--paper` to the last plotting command, then run `./report/compile.sh` from the repository root.
 
 [Data loading](src/data.py), [model fitting](src/models.py), [adaptive allocation](src/allocation.py), [simulation](src/allocation_check.py), [uncertainty analysis](src/investigate.py) and [diagnostics](src/diagnostics.py) are coordinated by [the validation entry point](src/validation.py). Run modules from the project root with `python -m`. The supplementary [fixed-depth analysis](src/chaosnli_pilot.py) uses a different evaluation protocol, explained in the data audit.

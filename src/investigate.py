@@ -8,6 +8,7 @@ import pandas as pd
 from scipy.special import gammaln
 
 from .data import load_data, split_premises
+from .units import mark_scores, read_scores
 from .allocation import CAP, SEEDS, acquisition_table, allocate, replay_panels, states
 
 CONTRASTS = ("mixture_allocation", "mixture_minus_source", "empirical_minus_mixture",
@@ -145,7 +146,7 @@ def calibration(counts, source, grid, step, q, gain, output):
             np.testing.assert_allclose(joint.sum(axis=(1, 2)), freq, atol=1e-12)
             for model, table in q.items():
                 ratio = table[s, step[ids]] / table[s, ids, None, :]
-                actual = (joint * np.log(ratio)).sum(axis=(1, 2))
+                actual = (joint * np.log2(ratio)).sum(axis=(1, 2))
                 for k, idx in enumerate(ids):
                     if freq[k] > 0:
                         rows.append(dict(source=s, model=model, n=n, prefix="-".join(map(str, grid[idx])),
@@ -158,7 +159,7 @@ def compare(counts, source, premises, step, q, gain, fit, output):
     n = len(source)
     weights = np.vstack([np.ones(n, dtype=np.int32), resample_premises(premises, source)])
     rows, boot = [], []
-    reference = pd.read_csv(fit / "replays.csv")
+    reference = read_scores(fit / "replays.csv")
     ref = reference.loc[(reference.predictor == "mixture") & (reference.budget == 5)]
     ref = ref.pivot(index="seed", columns="policy", values="loss")
     for seed in SEEDS:
@@ -166,7 +167,7 @@ def compare(counts, source, premises, step, q, gain, fit, output):
         available, hidden = replay_panels(counts, rng)
         ties = rng.random(n)
         paths = state_paths(available, step)
-        losses = {model: -(hidden[:, None, :] * np.log(table[source[:, None], paths])).sum(axis=2)/80
+        losses = {model: -(hidden[:, None, :] * np.log2(table[source[:, None], paths])).sum(axis=2)/80
                   for model, table in q.items()}
         for policy in ("uniform", "mixture", "empirical"):
             if policy == "uniform":
@@ -219,6 +220,7 @@ def compare(counts, source, premises, step, q, gain, fit, output):
             print("Completed seed", seed)
     frame = pd.DataFrame(rows)
     frame.to_csv(output / "contrasts.csv", index=False)
+    print("Log losses and differences in bits per vote")
     print(frame.groupby(["predictor", "policy"])[["loss", "snli", "mnli"]].mean())
     draws = np.array(boot)
     np.save(output / "bootstrap.npy", draws)
@@ -257,11 +259,12 @@ def generator_check(priors, source, step, q, gain, output):
                 truth = q[generator][source, state]
                 for predictor in ("mixture", "empirical"):
                     forecast = q[predictor][source, state]
-                    risk = -(truth * np.log(forecast)).sum(axis=1).mean()
+                    risk = -(truth * np.log2(forecast)).sum(axis=1).mean()
                     rows.append(dict(generator=generator, seed=seed, predictor=predictor, rule=rule,
                                      risk=risk))
     table = pd.DataFrame(rows)
     table.to_csv(output / "generators.csv", index=False)
+    print("Risk in bits per vote")
     print(table.groupby(["generator", "predictor", "rule"]).risk.mean())
 
 
@@ -272,6 +275,7 @@ def main():
     parser.add_argument("--data", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
+    mark_scores(args.output)
     counts, source, premises, _ = load_data(args.data)
     train, dev = split_premises(source, premises)
     assert (train.sum(), dev.sum(), (~(train | dev)).sum()) == (1863, 631, 619)

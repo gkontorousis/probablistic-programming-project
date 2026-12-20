@@ -7,12 +7,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from ..units import read_scores
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("artifacts", type=Path)
 args = parser.parse_args()
-observed = pd.read_csv(args.artifacts / "replays.csv")
+observed = read_scores(args.artifacts / "replays.csv")
 observed = observed.loc[observed.predictor == "mixture"]
-simulated = pd.read_csv(args.artifacts / "risks.csv")
+simulated = read_scores(args.artifacts / "risks.csv")
 plt.rcParams.update({"svg.hashsalt": "chaosnli", "svg.fonttype": "none"})
 
 
@@ -32,7 +34,7 @@ def series(axis, x, diff, label, color, marker):
 fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.6))
 fig.subplots_adjust(left=.092, right=.98, bottom=.23, top=.76, wspace=.29)
 fig.text(.022, .905, "What does adaptive allocation buy?", fontsize=18, weight="bold")
-fig.text(.022, .837, "Change in log loss relative to equal allocation, in nats per vote. Lower is better.",
+fig.text(.022, .837, "Change in log loss relative to equal allocation, in bits per vote. Lower is better.",
          fontsize=11, color="#394a59")
 for axis in axes:
     axis.spines[:].set_visible(False)
@@ -50,7 +52,7 @@ for data, metric, name, offset, color, marker in [
     series(axes[0], positions + offset, diff[[2, 5, 10]], name, color, marker)
 axes[0].set_xticks(positions, ["2 votes", "5 votes", "10 votes"])
 axes[0].set_xlim(-.45, 2.45)
-axes[0].set_ylim(-.006, .0007)
+axes[0].set_ylim(-.009, .001)
 axes[0].set_title("Predictive gain by mean budget", loc="left", weight="bold", pad=10)
 axes[0].legend(frameon=False, loc="lower right", fontsize=9)
 
@@ -62,7 +64,7 @@ for metric, label, offset, color, marker in [
     series(axes[1], np.arange(2) + offset, pd.concat(diffs, axis=1), label, color, marker)
 axes[1].set_xticks([0, 1], ["Shared budget", "Fixed corpus budgets"])
 axes[1].set_xlim(-.45, 1.45)
-axes[1].set_ylim(-.014, .014)
+axes[1].set_ylim(-.020, .020)
 axes[1].set_title("Validation at five votes per pair", loc="left", weight="bold", pad=10)
 axes[1].legend(frameon=False, loc="upper right", fontsize=9)
 fig.text(.022, .052, "Points show mean paired differences across 100 replays. Bars show ±1.96 Monte Carlo SE conditional on each study.",

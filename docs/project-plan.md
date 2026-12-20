@@ -8,7 +8,7 @@
 
 We will measure two effects separately. First, does a mixture of disagreement patterns improve prediction when every pair receives five votes? Second, with the predictor held fixed, does redistributing those votes help? The second question is the main experiment.
 
-**Validation finding.** At five votes each, the mixture reduced log loss by 0.00855 nats per vote (95% premise bootstrap interval for the difference −0.01079 to −0.00647). Redistributing votes with this predictor changed loss by −0.00063 (−0.00214 to +0.00093). The evidence for improving prediction is stronger than the evidence for changing the annotation policy. The 619 test pairs remain unscored.
+**Validation finding.** At five votes each, the mixture reduced log loss by 0.01233 bits per vote (95% premise bootstrap interval for the difference −0.01557 to −0.00933). Redistributing votes with this predictor changed loss by −0.00091 (−0.00309 to +0.00135). The evidence for improving prediction is stronger than the evidence for changing the annotation policy. The 619 test pairs remain unscored.
 
 See the [validation findings](experiments/validation-v1.md) for measured effects, uncertainty and inference diagnostics. The [report draft](report-draft.md) develops the argument for the paper. The [data audit](eda/chaosnli.md) covers the dataset and supporting analyses.
 
@@ -75,6 +75,8 @@ $$
 
 The predictive probability of label $a$ is $q_a=\sum_{d,z}r_{dz}\beta_{dz,a}/B_{dz}$. This update gives more weight to population draws that make the observed votes plausible. The corpus-specific baseline uses the same equations with one component and independent standard normal log concentrations.
 
+Training uses natural log densities. All scoring and acquisition formulas below use base-2 logarithms, so $H$, $I$ and log loss are in bits. A unit change rescales every priority by the same positive constant.
+
 ## Which vote to buy
 
 Consider two conditionally independent votes on the same item, $A$ (the next purchased vote) and $V$ (a future vote to predict). They share an unknown item probability vector. Their joint probability given $y$ is the second moment of that vector.
@@ -88,7 +90,7 @@ The model's expected decrease in log loss for a future vote is the mutual inform
 
 $$
 U(y)=H(V\mid y)-\sum_a q_a H(V\mid y,A=a)
-=\sum_{a,b} J_{ab}\log\frac{J_{ab}}{q_a q_b}.
+=\sum_{a,b} J_{ab}\log_2\frac{J_{ab}}{q_a q_b}.
 $$
 
 At each step, choose the eligible item with the largest $U$. Only that item's priority needs updating. With equally weighted items, the expected reduction in mean loss is $U/N$. This rule looks one step ahead. Its predictions depend on model fit, and a greedy decision need not maximize the value of the entire budget. [Prediction-oriented Bayesian active learning](https://proceedings.mlr.press/v206/bickfordsmith23a.html)
@@ -99,11 +101,11 @@ Two distinctions matter. Predictive entropy $H(q)$ measures how hard the next vo
 
 **Model-based check.** Simulate independent items with the validation corpus composition. For each, draw a population sample, component and probability vector, then simulate a stream of 20 votes. Under this model the conditional expected future log loss is the entropy of the updated prediction. Compare each policy with equal allocation in this setting and on real panels. The difference tests how far the model-implied benefit carries over. A discrepancy can reflect misspecification, finite-panel variability or the particular mix of items.
 
-**Primary comparison.** Score predictive information gain against equal allocation at a mean of five votes using the same mixture predictor. Report policy minus equal-allocation loss in nats per hidden vote. Negative values favor the policy. The corpus-specific predictor provides a second comparison to isolate model quality from allocation.
+**Primary comparison.** Score predictive information gain against equal allocation at a mean of five votes using the same mixture predictor. Report policy minus equal-allocation loss in bits per hidden vote. Negative values favor the policy. The corpus-specific predictor provides a second comparison to isolate model quality from allocation.
 
 1. In each replay, permute the 100 votes for each item independently. Place 80 in a common hidden scoring panel. Give every policy the same ordered stream of 20 purchasable votes per item and the same tie-breaking priorities. This simulates exchangeable arrival from aggregate counts.
 2. Reveal one vote on every item. Spend the remaining $4N$ votes sequentially, with at most 20 total per item. At the primary budget this costs 3,155 votes on validation or 3,095 on test. Training panels are fixed and excluded from that cost.
-3. Evaluate each allocation with both fitted predictors. For hidden counts $h_i$, compute $-\sum_i h_i^\top \log q_i/(80N)$. Keep all items equally weighted. Also report average budgets of 1, 2 and 10, losses by corpus, and the distribution of spending.
+3. Evaluate each allocation with both fitted predictors. For hidden counts $h_i$, compute $-\sum_i h_i^\top \log_2 q_i/(80N)$. Keep all items equally weighted. Also report average budgets of 1, 2 and 10, losses by corpus, and the distribution of spending.
 4. Use 100 paired replays (seeds 1000–1099). For replay differences $\Delta_r$, report their average and Monte Carlo standard error $s_\Delta/\sqrt{100}$. This describes simulation uncertainty on these panels. Also resample whole premises within corpus 1,000 times (seed 29), rerun the shared allocation and compute a percentile interval on replay-averaged differences. Keep the training fit fixed. [Simulation study guidance](https://doi.org/10.1002/sim.8086)
 
 | Allocation | What it tests |

@@ -57,7 +57,7 @@ def evaluate(counts, premises, models):
         for name, (alpha, weights, groups) in models.items():
             probs = predictions(alpha, weights, y, n)
             np.testing.assert_allclose(probs.sum(axis=2), 1)
-            log_scores = (probability[:, :, None] * (c-y) * np.log(probs[groups])).sum(axis=(1, 2))
+            log_scores = (probability[:, :, None] * (c-y) * np.log2(probs[groups])).sum(axis=(1, 2))
             losses[name] = -log_scores / (100-n)
             print(n, name, f"{losses[name].mean():.6f}")
         for name in ("hierarchy", "mixture"):
@@ -101,6 +101,7 @@ def main():
     ]:
         alpha, weights = fit(name, counts[train], features[train])
         models[name] = (alpha, weights, features[dev])
+    print("Log losses and differences in bits per vote")
     evaluate(counts[dev], premises[dev], models)
     check_fit(counts[train], source[train], models)
 

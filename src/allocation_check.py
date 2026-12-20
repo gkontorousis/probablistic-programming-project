@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from .data import load_data, split_premises
+from .units import mark_scores
 from .allocation import BUDGETS, CAP, CLASSES, SEEDS, acquisition_table, allocate, states, within_corpus
 
 
@@ -61,7 +62,7 @@ def simulate(output, source, alpha, mass):
             delta = losses - means["uniform"]
             if budget == 1:
                 np.testing.assert_allclose(delta, 0)
-            print(budget, policy, "risk, delta, paired MCSE",
+            print(budget, policy, "risk, delta, paired MCSE (bits/vote)",
                   *np.round([losses.mean(), delta.mean(), delta.std(ddof=1) / np.sqrt(len(delta))], 7))
 
 
@@ -72,6 +73,7 @@ def main():
     parser.add_argument("--data", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
+    mark_scores(args.output)
     _, source, premises, _ = load_data(args.data)
     _, dev = split_premises(source, premises)
     assert dev.sum() == 631

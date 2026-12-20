@@ -19,6 +19,7 @@ import traceback
 import numpy as np
 import pandas as pd
 
+from .units import SCORE_UNIT, mark_scores
 from . import allocation, allocation_check, data, diagnostics, investigate, models
 
 
@@ -66,7 +67,7 @@ def configuration():
                 for dep in dependencies}
     files = sorted(Path("src").glob("*.py"))
     return dict(
-        command=shlex.join(sys.orig_argv), cwd=str(Path.cwd()),
+        score_unit=SCORE_UNIT, command=shlex.join(sys.orig_argv), cwd=str(Path.cwd()),
         commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         source_sha256={str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
         environment=dict(python=sys.version, platform=platform.platform(), packages=versions,
@@ -90,6 +91,7 @@ def main():
     args.run.mkdir(parents=True, exist_ok=False)
     output = args.run / "artifacts"
     output.mkdir()
+    mark_scores(output)
     (args.run / "config.json").write_text(json.dumps(config, indent=2) + "\n")
     started = time.monotonic()
     status = "failed"
@@ -111,7 +113,7 @@ def main():
     finally:
         files = sorted(str(p.relative_to(args.run)) for p in output.rglob("*") if p.is_file())
         record = [
-            "# ChaosNLI validation", "",
+            "# ChaosNLI validation", "Scores, gains and uncertainty estimates are in bits per vote.",
             f"Status **{status}** in {time.monotonic() - started:.1f} s.",
             f"Command `{config['command']}`", f"Git revision `{config['commit']}`",
             f"Data revision `{data.REVISION}`. Premise seed 42. 1,863 training, 631 validation, 619 reserved.",

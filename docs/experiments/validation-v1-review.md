@@ -1,21 +1,27 @@
 # Preliminary validation review
 
-**Status · Pending manual review**
+**Preliminary snapshot · Manual review pending for the entire project**
+
+The implementation, tests, [validation results in bits](validation-v1.md), [run manifest](validation-bits-01-provenance.json), figures, documentation and [eight-page report](../../report/report.pdf) all await manual review. Seven fixture tests passed and the recorded hashes matched 10 source files, four analysis scripts, 24 artifacts and the run configuration. These automated checks do not constitute approval for submission or test evaluation. All 619 test pairs remain reserved.
+
+## Review of the original validation snapshot
 
 December 20, 2026 · [Findings](validation-v1.md) · [Provenance](validation-v1-provenance.json) · [Working paper notes](../report-draft.md)
 
 The [methods reviewer](../../.codex/agents/critical-reviewer.toml) and [implementation reviewer](../../.codex/agents/critical-implementation-reviewer.toml) assessed the existing validation study independently. Both found the evidence sufficient for a preliminary research snapshot. The review left the models, source code, budgets, experimental outputs and ICML manuscript unchanged. No new fitting, test scoring or oracle experiment took place.
 
+**Unit update after review.** The review below records the original snapshot. Score values are now expressed in bits per vote for comparison with the [verified rerun](validation-v1.md#reproducibility). The rerun also added an automated MCSE check and an optional `--paper` figure export. The historical timing and verification notes below apply to the reviewed revision.
+
 ## What the evidence supports
 
-At five judgments per item, the fitted mixture reduced validation log loss relative to the corpus-specific single prior by **0.008547 nats per vote**. Holding the mixture predictor fixed, adaptive allocation changed loss by **−0.000631** with a conditional 95% premise bootstrap range of **[−0.002141, +0.000933]**. The range allows a small benefit or cost. It cannot establish equivalence. The predictor comparison and the allocation comparison answer separate questions.
+At five judgments per item, the fitted mixture reduced validation log loss relative to the corpus-specific single prior by **0.012331 bits per vote**. Holding the mixture predictor fixed, adaptive allocation changed loss by **−0.000911** with a conditional 95% premise bootstrap range of **[−0.003088, +0.001345]**. The range allows a small benefit or cost. It cannot establish equivalence. The predictor comparison and the allocation comparison answer separate questions.
 
 ### Research review
 
 | Finding | Response in this version |
 |---|---|
 | **Major.** The main effect is small, and selection on validation limits generalization. | The [draft](../report-draft.md) separates the original comparison from exploratory empirical-prior results. The bootstrap reuses panels and conditions on a fixed training fit. Replays measure vote-order variability. |
-| **Major.** A better probability forecast need not choose better purchases. The global budget also shifts votes between corpora. | Added the direct single-prior versus mixture allocation comparison to the draft. With a common mixture predictor the difference is −0.000456 [−0.002061, +0.001153]. The corpus-quota result also spans zero. Avoid declaring a winning policy or a demonstrated targeting benefit. |
+| **Major.** A better probability forecast need not choose better purchases. The global budget also shifts votes between corpora. | Added the direct single-prior versus mixture allocation comparison to the draft. With a common mixture predictor the difference is −0.000658 [−0.002973, +0.001664]. The corpus-quota result also spans zero. Avoid declaring a winning policy or a demonstrated targeting benefit. |
 | **Major.** Originality is limited to the combination of the ordering constraint, per-item prediction and the controlled allocation task. The ordering constraint alone was never isolated. | The draft distinguishes the target from inference of latent labels in [Gruber et al.](https://aclanthology.org/2024.unimplicit-1.2/) and selection for classifier training in [Baumler et al.](https://aclanthology.org/2023.findings-acl.658/). The information criterion builds on [Bickford Smith et al.](https://proceedings.mlr.press/v206/bickfordsmith23a.html). |
 | **Minor.** The simulated panel check draws independently from a fitted predictive prior per item. | Clarified the replication procedure. A single synthetic recovery fit checks implementation under one known model. The crossed simulation shows sensitivity. Neither identifies the cause of the real-panel discrepancy. |
 

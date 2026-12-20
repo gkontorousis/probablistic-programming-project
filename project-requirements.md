@@ -34,6 +34,7 @@ Based on additional information obtained during the course:
 - Approximately **5–8 pages**, with around five pages as the minimum expectation.
 - Written in the style of an AI conference research paper, such as NeurIPS or ICLR.
 - Expected to include a motivation, research question, related work, methodology, experimental evaluation, results, and discussion.
+- Explain the mathematics as it arises. Define notation, state any identity or property needed to follow a derivation, and show how it applies to the model (professor’s guidance, paraphrased).
 - This is a graduate course project, not a thesis or submission to an actual research conference.
 
 ### What the project must accomplish

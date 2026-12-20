@@ -8,22 +8,22 @@
 
 [Analysis code](../../src/investigate.py) · [Reproduce the study](../../README.md) · [Expanded validation results](../experiments/validation-v1.md)
 
-Local run `runs/validation-robustness-03/` contains `record.md`, `artifacts/contrasts.csv` and `artifacts/bootstrap.npy`. The four columns described here are also the first four columns in `runs/validation-v1/artifacts/bootstrap.npy`.
+All loss, gain and interval values here use **bits per vote**. The consolidated run `runs/validation-bits-01/` contains `record.md`, `artifacts/contrasts.csv` and `artifacts/bootstrap.npy`. This table covers the first four of eight contrasts. See the [run manifest](../experiments/validation-bits-01-provenance.json) for column order.
 
 At five votes per item on average, the primary allocation difference is compatible with a small loss or a small gain. The predictor differences are larger and more consistent. Each row compares the same paired streams. The empirical prior uses one Dirichlet component per 100-vote training panel within corpus, adding 0.5 to each count.
 
-| Contrast in bootstrap array order | Mean difference in nats | 95% premise interval |
+| Contrast in bootstrap array order | Mean difference in bits | 95% premise interval |
 |---|---:|---:|
-| Mixture allocation minus equal, mixture predictor | −0.000631 | [−0.002141, +0.000933] |
-| Mixture minus corpus predictor, equal allocation | −0.008547 | [−0.010790, −0.006469] |
-| Empirical minus mixture predictor, equal allocation | −0.003234 | [−0.004774, −0.001519] |
-| Empirical allocation minus equal, empirical predictor | −0.001486 | [−0.002838, −0.000202] |
+| Mixture allocation minus equal, mixture predictor | −0.000911 | [−0.003088, +0.001345] |
+| Mixture minus corpus predictor, equal allocation | −0.012331 | [−0.015566, −0.009333] |
+| Empirical minus mixture predictor, equal allocation | −0.004665 | [−0.006888, −0.002191] |
+| Empirical allocation minus equal, empirical predictor | −0.002145 | [−0.004094, −0.000291] |
 
-The array has dimensions 100 replays × 1,001 pools × 4 contrasts. Pool zero is the validation set. For each other pool, draw the original number of premises with replacement within corpus (seed 29) and retain each premise's hypotheses together. Each copy reuses its vote stream and tie priority. Recompute the budget from the resampled item count and allocate again. Average over the 100 streams before taking percentiles. The accelerated allocation groups consecutive purchases by their running minimum priority. For the mixture policy it agreed with the priority queue on every original replay and ten resampled pools on the first replay. These approximate intervals condition on the training fit and sampled panels. They omit model selection, repeated annotators, and refitting. The empirical comparisons are exploratory. We added the empirical prior after inspecting validation results. With the mixture predictor held fixed, switching from equal allocation to the empirical policy changes the loss by −0.001632. The −0.001486 in the table uses the empirical predictor for both allocations.
+The array has dimensions 100 replays × 1,001 pools × 8 contrasts. Pool zero is the validation set. For each other pool, draw the original number of premises with replacement within corpus (seed 29) and retain each premise's hypotheses together. Each copy reuses its vote stream and tie priority. Recompute the budget from the resampled item count and allocate again. Average over the 100 streams before taking percentiles. The accelerated allocation groups consecutive purchases by their running minimum priority. For the mixture policy it agreed with the priority queue on every original replay and ten resampled pools on the first replay. These approximate intervals condition on the training fit and sampled panels. They omit model selection, repeated annotators, and refitting. The empirical comparisons are exploratory. We added the empirical prior after inspecting validation results. With the mixture predictor held fixed, switching from equal allocation to the empirical policy changes the loss by −0.002355. The −0.002145 in the table uses the empirical predictor for both allocations.
 
 ### What the fitted components represent
 
-The posterior summaries below come from the 4,000 saved mixture draws (`runs/validation-allocation-01/artifacts/mixture.npz`). Normalize each concentration vector before averaging over draws. The last column averages its sum before normalization. The components differ in both the typical split and how dispersed items can be around it.
+The posterior summaries below come from the 4,000 saved mixture draws (`runs/validation-bits-01/artifacts/mixture.npz`). Normalize each concentration vector before averaging over draws. The last column averages its sum before normalization. The components differ in both the typical split and how dispersed items can be around it.
 
 | Corpus | Component | Mean weight | E | N | C | Mean concentration |
 |---|---|---:|---:|---:|---:|---:|
@@ -36,15 +36,15 @@ Neutral is the most probable label on average in both SNLI components. The MNLI 
 
 ### How the model can misprice a vote
 
-- Simulated training panels (`runs/validation-robustness-03/artifacts/panel_checks.csv`) use 1,000 replications (seed 733), drawing independently from each fitted prior per item. For panels with maximum count below 60, measure the fraction with every count at least 20. SNLI gives 6.82% observed, 18.50% mixture median and 7.57% empirical median. MNLI gives 13.30%, 20.46% and 14.25%. The empirical prior uses these training panels as component centers, making agreement unsurprising.
-- One-step check (`runs/validation-robustness-03/artifacts/calibration.csv`) integrates over all prefixes of lengths 1, 3, 4, 5 and 9 by sampling without replacement. Each possible next vote updates the prediction for a distinct remaining vote. The mixture predicts a mean fifth-vote benefit of 0.01917 nats on SNLI and 0.01390 on MNLI. Panel averages are 0.01886 and 0.01418. MNLI histories (0,4,0) and (1,3,0) have predicted benefits 0.02900 and 0.02160, yet measured benefits 0.01700 and 0.02095. These illustrative estimates lack individual intervals. [Figure source](../../src/eda/plot_robustness.py)
-- Crossed simulation (`runs/validation-robustness-03/artifacts/generators.csv`) uses 100 pools per generator (seeds 1000–1099), fresh independent items in validation corpus proportions and the generator's conditional distribution for scoring. With the mixture predictor and allocation rule fixed, the change from equal allocation is −0.004081 (MCSE 0.000227) under the mixture and −0.002052 (0.000228) under the empirical generator. The separate multi-budget simulation below uses a different sequence of random draws. Neither simulation identifies the cause of the real-panel discrepancy.
+- Simulated training panels (`runs/validation-bits-01/artifacts/panel_checks.csv`) use 1,000 replications (seed 733), drawing independently from each fitted prior per item. For panels with maximum count below 60, measure the fraction with every count at least 20. SNLI gives 6.82% observed, 18.50% mixture median and 7.57% empirical median. MNLI gives 13.30%, 20.46% and 14.25%. The empirical prior uses these training panels as component centers, making agreement unsurprising.
+- One-step check (`runs/validation-bits-01/artifacts/calibration.csv`) integrates over all prefixes of lengths 1, 3, 4, 5 and 9 by sampling without replacement. Each possible next vote updates the prediction for a distinct remaining vote. The mixture predicts a mean fifth-vote benefit of 0.02766 bits on SNLI and 0.02005 on MNLI. Panel averages are 0.02721 and 0.02046. MNLI histories (0,4,0) and (1,3,0) have predicted benefits 0.04183 and 0.03116, yet measured benefits 0.02453 and 0.03022. These illustrative estimates lack individual intervals. [Figure source](../../src/eda/plot_robustness.py)
+- Crossed simulation (`runs/validation-bits-01/artifacts/generators.csv`) uses 100 pools per generator (seeds 1000–1099), fresh independent items in validation corpus proportions and the generator's conditional distribution for scoring. With the mixture predictor and allocation rule fixed, the change from equal allocation is −0.005888 (MCSE 0.000327) under the mixture and −0.002961 (0.000328) under the empirical generator. The separate multi-budget simulation below uses a different sequence of random draws. Neither simulation identifies the cause of the real-panel discrepancy.
 
-**Verification.** A matrix product warning (`runs/validation-robustness-01/record.md`) led to checking the same sums with explicit NumPy contractions. The five-vote simulator failure (`runs/validation-robustness-02/record.md`) was traced to indexing beyond the available prefix and fixed by using its actual length. Run 03 completed with finite outputs. Shared CSV results match run 01 and the largest absolute difference in their three shared bootstrap columns was below $5\times10^{-16}$. Use run 03 for these results.
+**Verification.** A matrix product warning (`runs/validation-robustness-01/record.md`) led to checking the same sums with explicit NumPy contractions. The five-vote simulator failure (`runs/validation-robustness-02/record.md`) was traced to indexing beyond the available prefix and fixed by using its actual length. Run 03 completed with finite outputs. Shared CSV results match run 01 and the largest absolute difference in their three shared bootstrap columns was below $8\times10^{-16}$ bits after conversion. The consolidated rerun in bits separately matched all 800,800 converted bootstrap values to within $2\times10^{-15}$ bits.
 
 ## Adaptive allocation
 
-Across 100 paired validation replays with five votes per pair on average, the single-prior predictor with equal allocation scored 0.764578 nats per hidden vote. The mixture with equal allocation scored 0.756031. Holding the mixture predictor fixed and allocating by predictive information gain brought the loss to 0.755400. This policy beat equal allocation in 57 of 100 replays.
+Across 100 paired validation replays with five votes per pair on average, the single-prior predictor with equal allocation scored 1.103053 bits per hidden vote. The mixture with equal allocation scored 1.090722. Holding the mixture predictor fixed and allocating by predictive information gain brought the loss to 1.089811. This policy beat equal allocation in 57 of 100 replays.
 
 The [figure script](../../src/eda/plot_allocation.py) generates `docs/eda/allocation.svg` with the budget curves and corpus comparisons. The tables here preserve the values in Git.
 
@@ -54,20 +54,20 @@ All policies used the same 3,155-vote budget, starting with one vote on each of 
 
 | Policy | Mean loss | Difference | Paired MCSE |
 |---|---:|---:|---:|
-| Equal allocation | 0.756031 | 0 | — |
-| Predictive information, mixture | 0.755400 | −0.000631 | 0.000312 |
-| Predictive information, equal corpus budgets per pair | 0.755418 | −0.000613 | 0.000233 |
-| Predictive information, single-prior allocator | 0.754944 | −0.001087 | 0.000114 |
-| Information about latent probabilities | 0.754914 | −0.001117 | 0.000318 |
-| Corpus and vote depth alone | 0.756618 | +0.000587 | 0.000266 |
-| Random eligible item | 0.765331 | +0.009300 | 0.000378 |
-| Predictive entropy | 0.792973 | +0.036942 | 0.000819 |
+| Equal allocation | 1.090722 | 0 | — |
+| Predictive information, mixture | 1.089811 | −0.000911 | 0.000450 |
+| Predictive information, equal corpus budgets per pair | 1.089838 | −0.000884 | 0.000337 |
+| Predictive information, single-prior allocator | 1.089154 | −0.001568 | 0.000164 |
+| Information about latent probabilities | 1.089111 | −0.001612 | 0.000459 |
+| Corpus and vote depth alone | 1.091568 | +0.000846 | 0.000383 |
+| Random eligible item | 1.104139 | +0.013417 | 0.000546 |
+| Predictive entropy | 1.144019 | +0.053297 | 0.001181 |
 
-The two lowest observed means differ by just 0.000030 nats. The data give little reason to rank them. The main predictive information policy performed worse than both on average. Entropy spent the maximum 20 votes on roughly 9.6% of pairs. High disagreement can persist even when another vote adds little information.
+The two lowest observed means differ by just 0.000043 bits. The data give little reason to rank them. The main predictive information policy performed worse than both on average. Entropy spent the maximum 20 votes on roughly 9.6% of pairs. High disagreement can persist even when another vote adds little information.
 
 ### What the pooled average hides
 
-The shared-budget predictive policy spent 5.75 votes per SNLI pair on average. Relative to equal allocation, SNLI loss fell by 0.01085 while MNLI loss rose by 0.00911. Giving each corpus exactly five votes per pair on average retained a similar aggregate gain and largely removed this trade-off. Both corpus means then improved slightly. A pooled score alone would obscure who benefits.
+The shared-budget predictive policy spent 5.75 votes per SNLI pair on average. Relative to equal allocation, SNLI loss fell by 0.01565 while MNLI loss rose by 0.01315. Giving each corpus exactly five votes per pair on average retained a similar aggregate gain and largely removed this trade-off. Both corpus means then improved slightly. A pooled score alone would obscure who benefits.
 
 ### What the fitted model predicts
 
@@ -76,19 +76,19 @@ For each synthetic item, the simulation draws a training posterior sample, a com
 | Mean votes | Mixture predictive policy minus equal, synthetic | Same contrast, validation |
 |---:|---:|---:|
 | 1 | 0 | 0 |
-| 2 | −0.004898 | −0.001221 |
-| 5 | −0.004217 | −0.000631 |
-| 10 | −0.001611 | −0.000580 |
+| 2 | −0.007066 | −0.001761 |
+| 5 | −0.006084 | −0.000911 |
+| 10 | −0.002324 | −0.000836 |
 
-At five votes the simulation's paired MCSE is 0.000247. The fitted model implies a larger benefit than observed. This comparison tests the consequences of the fitted model's assumptions. It cannot identify a cause for the gap. The [three-way disagreement check](#what-the-models-reproduced) points to one potential source of model error.
+At five votes the simulation's paired MCSE is 0.000356. The fitted model implies a larger benefit than observed. This comparison tests the consequences of the fitted model's assumptions. It cannot identify a cause for the gap. The [three-way disagreement check](#what-the-models-reproduced) points to one potential source of model error.
 
 ### Scope and reproducibility
 
 - Both predictors reweight training draw and component pairs jointly for each new item. For each of 1,771 possible count triples per corpus, the code checks probability normalization and joint symmetry. It also checks that conditioning the two-vote joint on one vote reproduces the updated prediction at every depth below 20. The simulation independently checks the entropy-drop formula.
 - Replays use seeds 1000–1099. MCSE captures simulation error conditional on these data and fits. The 100 replays reuse the same validation items. They provide no independent estimate of generalization to fresh premises.
 - The allocation and fixed-depth tables use different scoring protocols. The fixed-depth analysis averages predictions equally across training draws after updating components within each draw and scores every unrevealed vote. The allocation analysis reweights draws as well and reserves a common scoring panel. Use the equal-allocation row within the allocation analysis for all policy contrasts.
-- [Validation implementation](../../src/allocation.py) with local output `runs/validation-allocation-01/artifacts/replays.csv`.
-- [Synthetic implementation](../../src/allocation_check.py) with local output `runs/synthetic-allocation-01/artifacts/risks.csv`.
+- [Validation implementation](../../src/allocation.py) with local output `runs/validation-bits-01/artifacts/replays.csv`.
+- [Synthetic implementation](../../src/allocation_check.py) with local output `runs/validation-bits-01/artifacts/risks.csv`.
 - [Plot code](../../src/eda/plot_allocation.py) reads the two CSVs and produces the budget and corpus figure. The example commands below use fresh output directories. The simulation consumes the validation fit. To reproduce all comparisons together, use the [validation workflow](../../README.md).
 
 ```bash
@@ -126,20 +126,20 @@ The overlap feature uses lowercase tokens extracted with `\w+` and measures Jacc
 
 ## Validation results
 
-**Fixed-depth prediction.** Mean negative log probability per withheld vote in nats on the 631 validation pairs. Lower is better. Each column gives the number of votes revealed on each validation pair.
+**Fixed-depth prediction.** Mean negative log probability per withheld vote in bits on the 631 validation pairs. Lower is better. Each column gives the number of votes revealed on each validation pair.
 
 | Model | 1 | 5 | 10 | 20 |
 |---|---:|---:|---:|---:|
-| Add-one smoothing | 0.967754 | 0.795942 | 0.737387 | 0.699175 |
-| One learned prior | 0.921414 | 0.768535 | 0.721975 | 0.692028 |
-| One prior per corpus | 0.911254 | 0.764624 | 0.720014 | 0.691125 |
-| Four independent corpus × overlap priors | 0.911960 | 0.764589 | 0.719963 | 0.691064 |
-| Partially pooled corpus × overlap priors | 0.911953 | 0.764574 | 0.719953 | 0.691062 |
-| Two-component mixture per corpus | **0.897803** | **0.756070** | **0.715474** | **0.689236** |
+| Add-one smoothing | 1.396174 | 1.148301 | 1.063824 | 1.008696 |
+| One learned prior | 1.329319 | 1.108762 | 1.041589 | 0.998385 |
+| One prior per corpus | 1.314661 | 1.103119 | 1.038760 | 0.997082 |
+| Four independent corpus × overlap priors | 1.315680 | 1.103069 | 1.038687 | 0.996995 |
+| Partially pooled corpus × overlap priors | 1.315671 | 1.103047 | 1.038673 | 0.996992 |
+| Two-component mixture per corpus | **1.295256** | **1.090778** | **1.032211** | **0.994357** |
 
-At five votes, the mixture scored **0.00855 nats lower** than the corpus baseline, a reduction of about 1.1%. The paired 95% interval for mixture minus baseline was **[−0.01079, −0.00635]**. The reduction was 0.01285 on MNLI and 0.00405 on SNLI. It decreased from 0.01345 at one vote to 0.00189 at twenty across the combined sample.
+At five votes, the mixture scored **0.01234 bits lower** than the corpus baseline, a reduction of about 1.1%. The paired 95% interval for mixture minus baseline was **[−0.01557, −0.00916]**. The reduction was 0.01854 on MNLI and 0.00584 on SNLI. It decreased from 0.019405 at one vote to 0.002725 at twenty across the combined sample.
 
-The partially pooled overlap model differed from the corpus baseline by −0.00005 nats at five votes (95% interval −0.00086 to +0.00075). The high and low overlap groups differed in their training label frequencies, especially on MNLI. Once the corpus and five votes were available, the binary overlap feature added little predictive information.
+The partially pooled overlap model differed from the corpus baseline by −0.00007 bits at five votes (95% interval −0.001247 to +0.001077). The high and low overlap groups differed in their training label frequencies, especially on MNLI. Once the corpus and five votes were available, the binary overlap feature added little predictive information.
 
 Intervals use 5,000 paired bootstrap resamples of the 526 validation premises, retaining all pairs for each sampled premise. They condition on the fitted models and exclude training-set and model-selection uncertainty. The reserved test split will assess how well the validation findings generalize.
 
@@ -168,11 +168,11 @@ Four sequential NUTS chains used 1,000 warmup iterations and 1,000 retained draw
 | Centered hierarchy | 23.3 | 3.3 | 0 | 1.0017 | 3,363 |
 | Mixture | 49.4 | 27.2 | 0 | 1.0039 | 1,877 |
 
-The repeated fit reproduced the validation scores to six decimal places. Add-one smoothing has a closed-form prediction.
+The timings in this table describe the two historical fits. Converting rounded values can change the last decimal. The fixed-depth table above uses the directly recomputed scores in bits. Add-one smoothing has a closed-form prediction.
 
 ## Fixed-depth run record
 
-Run `uv run python -m src.chaosnli_pilot` from the repository root to print validation scores, sampler diagnostics and predictive checks. To use local files, append the directory containing `chaosNLI_snli.jsonl` and `chaosNLI_mnli_m.jsonl`. Per-corpus loss differences and overlap means come from the supplementary calculations listed below.
+The table uses the fixed-depth rerun in `runs/fixed-depth-bits-01/run.log`. Per-corpus reductions are approximate conversions from the separate analysis. Run `uv run python -m src.chaosnli_pilot` from the repository root to print validation scores, sampler diagnostics and predictive checks. To use local files, append the directory containing `chaosNLI_snli.jsonl` and `chaosNLI_mnli_m.jsonl`. Per-corpus loss differences and overlap means come from the supplementary calculations listed below.
 
 ### Configuration
 

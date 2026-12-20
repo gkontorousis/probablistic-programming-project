@@ -11,6 +11,7 @@ from scipy.special import digamma, gammaln, logsumexp, softmax, xlogy
 
 from .data import load_data, split_premises
 from .models import fit
+from .units import LN2, mark_scores
 
 CAP = 20
 BUDGETS = (1, 2, 5, 10)
@@ -50,7 +51,7 @@ def posterior_table(counts, alpha, mass):
         second[:, CLASSES, CLASSES] += scaled.sum(axis=1)
         moments.append(second)
         conditional_h = digamma(strength + 1) - (mean * digamma(beta + 1)).sum(axis=2)
-        entropy.append((weights * conditional_h).sum(axis=1))
+        entropy.append((weights * conditional_h).sum(axis=1) / LN2)
         combinatorial = gammaln(y.sum(axis=1) + 1) - gammaln(y + 1).sum(axis=1)
         evidence.append(np.exp(combinatorial + logsumexp(log_weight, axis=1)))
     return tuple(np.concatenate(parts) for parts in (probabilities, moments, entropy, evidence))
@@ -65,10 +66,10 @@ def acquisition_table(counts, step, alpha, mass):
     np.testing.assert_allclose(joint.sum(axis=2), q)
     np.testing.assert_allclose(joint[active] / q[active, :, None], q[step[active]])
     np.testing.assert_allclose(np.bincount(depth, weights=evidence), 1, atol=1e-10)
-    entropy = -xlogy(q, q).sum(axis=1)
+    entropy = -xlogy(q, q).sum(axis=1) / LN2
     latent = entropy - expected_h
     independent = q[:, :, None] * q[:, None, :]
-    predictive = (joint * np.log(joint / independent)).sum(axis=(1, 2))
+    predictive = (joint * np.log2(joint / independent)).sum(axis=(1, 2))
     assert np.all(predictive >= -1e-10) and np.all(predictive <= latent + 1e-10)
     # Integrate over possible votes to control for corpus and depth alone.
     by_depth = np.bincount(depth, weights=evidence * predictive)
@@ -160,7 +161,7 @@ def run_replays(counts, source, step, probabilities, scores, output):
                     assert np.all(depth == budget)
                 for model, table in probabilities.items():
                     q = table[source, state]
-                    losses = -(hidden * np.log(q)).sum(axis=1) / (100 - CAP)
+                    losses = -(hidden * np.log2(q)).sum(axis=1) / (100 - CAP)
                     rows.append(dict(seed=seed, budget=budget, policy=rule, predictor=model,
                                      loss=losses.mean(), snli_loss=losses[source == 0].mean(),
                                      mnli_loss=losses[source == 1].mean(), depth_sd=depth.std(),
@@ -178,7 +179,7 @@ def run_replays(counts, source, step, probabilities, scores, output):
                 delta = losses - uniform
                 if budget == 1:
                     np.testing.assert_allclose(delta, 0)
-                print(model, budget, rule, "mean, delta, paired MCSE",
+                print(model, budget, rule, "mean, delta, paired MCSE (bits/vote)",
                       *np.round([losses.mean(), delta.mean(), delta.std(ddof=1)/np.sqrt(len(delta))], 7))
 
 
@@ -188,6 +189,7 @@ def main():
     parser.add_argument("--data", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
+    mark_scores(args.output)
     counts, source, premises, _ = load_data(args.data)
     train, dev = split_premises(source, premises)
     assert (train.sum(), dev.sum(), (~(train | dev)).sum()) == (1863, 631, 619)

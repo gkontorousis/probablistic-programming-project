@@ -13,6 +13,7 @@ from src.allocation import (CAP, acquisition_table, allocate, posterior_table, r
                             states, within_corpus)
 from src.data import split_premises
 from src.investigate import bootstrap_policy, calibration, resample_premises, state_paths
+from src.units import mark_scores, read_scores, score_scale
 
 
 class PredictionTests(unittest.TestCase):
@@ -31,10 +32,31 @@ class PredictionTests(unittest.TestCase):
 
     def test_uniform_prediction_with_different_uncertainty(self):
         grid, step = states()
-        for a, expected in [(1., .05889151782819174), (10., .0010299183978985972)]:
-            q, gain, _, _, _ = acquisition_table(grid, step, np.full((1, 3), a), np.ones(1))
+        for a in (1., 10.):
+            q, gain, latent, entropy, _ = acquisition_table(grid, step, np.full((1, 3), a), np.ones(1))
+            same = (a + 1) / (3 * a + 1)
+            expected = same * np.log2(3 * same) + (1 - same) * np.log2(1.5 * (1 - same))
             np.testing.assert_allclose(q[0], 1/3)
+            self.assertAlmostEqual(entropy[0], np.log2(3))
+            if a == 1:
+                self.assertAlmostEqual(latent[0], np.log2(3) - (1/2 + 1/3) / np.log(2))
             self.assertAlmostEqual(gain[0], expected)
+
+    def test_score_units_preserve_probabilities_and_prevent_double_conversion(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "artifacts"
+            folder.mkdir()
+            path = folder / "calibration.csv"
+            pd.DataFrame({"predicted": [np.log(2)], "realized": [-np.log(2)],
+                          "probability": [.5]}).to_csv(path, index=False)
+            converted = read_scores(path)
+            np.testing.assert_allclose(converted.values, [[1., -1., .5]])
+            mark_scores(folder)
+            converted.to_csv(path, index=False)
+            np.testing.assert_allclose(read_scores(path).values, converted.values)
+            (folder.parent / "config.json").write_text('{"score_unit":"nats"}')
+            with self.assertRaises(ValueError):
+                score_scale(folder)
 
     def test_fifth_vote_integration(self):
         # Four neutral votes leave 96 positions. Enumerate every ordered pair.
@@ -48,7 +70,7 @@ class PredictionTests(unittest.TestCase):
         row = frame.query("source == 0 and prefix == '0-4-0'").iloc[0]
         remaining = np.repeat(np.arange(3), [43, 51, 2])
         idx = np.where((grid == [0, 4, 0]).all(axis=1))[0][0]
-        exact = np.mean([np.log(q[step[idx, a], b] / q[idx, b])
+        exact = np.mean([np.log2(q[step[idx, a], b] / q[idx, b])
                          for a, b in itertools.permutations(remaining, 2)])
         self.assertAlmostEqual(row.realized, exact)
 
