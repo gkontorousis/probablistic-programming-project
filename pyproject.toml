@@ -1,0 +1,18 @@
+[project]
+name = "chaosnli-disagreement"
+version = "0.1.0"
+description = "Bayesian models for predicting human disagreement in ChaosNLI"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy==2.2.6",
+    "scipy==1.16.3",
+    "pymc==5.25.1",
+    "pytensor==2.31.7",
+    "arviz==0.22.0",
+    "pandas==2.3.3",
+    "matplotlib==3.10.9",
+    "xarray==2026.12.0",
+]
+
+[tool.uv]
+package = false
