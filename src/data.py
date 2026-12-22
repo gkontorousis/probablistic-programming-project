@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 from collections import Counter
 from urllib.request import urlopen
 
@@ -17,7 +16,7 @@ FILES = {
 }
 
 
-def load_data(directory=None, *, include_ids=False):
+def load_data(directory=None):
     rows = []
     for name, checksum in FILES.items():
         if directory is None:
@@ -38,19 +37,10 @@ def load_data(directory=None, *, include_ids=False):
     premises = np.array([ex["premise"] for ex in examples])
     source = np.array([int(ex["source"].startswith("mnli")) for ex in examples])
     counts = np.array([row["label_count"] for row in rows])
-    overlaps = []
-    for ex in examples:
-        premise, hypothesis = [
-            set(re.findall(r"\w+", ex[key].lower())) for key in ("premise", "hypothesis")
-        ]
-        assert premise and hypothesis
-        overlaps.append(len(premise & hypothesis) / len(premise | hypothesis))
+    assert all(ex["premise"].strip() and ex["hypothesis"].strip() for ex in examples)
     print("Pairs by source", np.bincount(source), "unique premises", len(set(premises)))
     print("Repeated premises", sum(n > 1 for n in Counter(premises).values()))
-    arrays = counts, source, premises, np.array(overlaps)
-    if include_ids:
-        return (*arrays, np.array([row["uid"] for row in rows]))
-    return arrays
+    return counts, source, premises, np.array([row["uid"] for row in rows])
 
 
 def split_premises(source, premises):

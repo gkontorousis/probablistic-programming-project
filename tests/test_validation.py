@@ -65,7 +65,7 @@ class PredictionTests(unittest.TestCase):
         counts = np.array([[43, 55, 2], [43, 55, 2]])
         with TemporaryDirectory() as tmp:
             calibration(counts, np.array([0, 1]), grid, step,
-                        {"m": np.stack([q, q])}, {"m": np.stack([gain, gain])}, Path(tmp))
+                        np.stack([q, q]), np.stack([gain, gain]), Path(tmp))
             frame = pd.read_csv(Path(tmp) / "calibration.csv")
         row = frame.query("source == 0 and prefix == '0-4-0'").iloc[0]
         remaining = np.repeat(np.arange(3), [43, 51, 2])

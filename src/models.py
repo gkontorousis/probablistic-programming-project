@@ -11,15 +11,10 @@ SAMPLING = dict(draws=1000, tune=1000, chains=4, cores=1, random_seed=47)
 ACCEPT = {"source": 0.95, "mixture": 0.93}
 
 
-def single_prior(counts, groups, hierarchical):
+def single_prior(counts, groups):
     size = np.bincount(groups)
     n_groups = len(size)
-    if hierarchical:
-        theta = pm.Normal("theta", 0, 1, shape=3)
-        tau = pm.HalfNormal("tau", .5)
-        log_a = pm.Normal("log_a", theta, tau, shape=(n_groups, 3))
-    else:
-        log_a = pm.Normal("log_a", 0, 1, shape=(n_groups, 3))
+    log_a = pm.Normal("log_a", 0, 1, shape=(n_groups, 3))
     alpha = pm.Deterministic("alpha", pt.exp(log_a))
 
     # Sum log rising factorials via histograms. Each vote count c contributes
@@ -51,7 +46,7 @@ def mixture_prior(counts, source):
 
 
 def sample_model(name, counts, groups):
-    if name not in ("mixture", "global", "source", "hierarchy", "independent"):
+    if name not in ACCEPT:
         raise ValueError(f"Unknown model {name}")
     if counts.shape != (len(groups), 3) or (counts < 0).any() or not (counts.sum(1) == 100).all():
         raise ValueError("Expected three nonnegative counts summing to 100 per panel")
@@ -60,9 +55,9 @@ def sample_model(name, counts, groups):
         if name == "mixture":
             mixture_prior(counts, groups)
         else:
-            single_prior(counts, groups, name == "hierarchy")
+            single_prior(counts, groups)
         trace = pm.sample(
-            **SAMPLING, target_accept=ACCEPT.get(name, .95), progressbar=False,
+            **SAMPLING, target_accept=ACCEPT[name], progressbar=False,
         )
     print(name, "seconds", round(time.monotonic() - start, 1),
           "divergences", int(trace.sample_stats.diverging.sum()),
@@ -71,11 +66,10 @@ def sample_model(name, counts, groups):
     return trace
 
 
-def fit(name, counts, groups, *, save_to=None):
+def fit(name, counts, groups, *, save_to):
+    from .diagnostics import save_diagnostics
     trace = sample_model(name, counts, groups)
-    if save_to is not None:
-        from .diagnostics import save_diagnostics
-        save_diagnostics(trace, name, save_to)
+    save_diagnostics(trace, name, save_to)
     alpha = trace.posterior.alpha.values
     alpha = alpha.reshape(-1, *alpha.shape[2:])
     weights = trace.posterior.w.values.reshape(-1, 2) if name == "mixture" else None

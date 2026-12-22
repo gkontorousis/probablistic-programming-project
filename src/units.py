@@ -14,23 +14,17 @@ SCORE_COLUMNS = {
     "replays.csv": ["loss", "snli_loss", "mnli_loss"],
     "contrasts.csv": ["loss", "snli", "mnli"],
     "intervals.csv": ["difference", "low", "high", "mcse"],
-    "risks.csv": ["risk", "snli_risk", "mnli_risk"],
-    "generators.csv": ["risk"],
     "calibration.csv": ["predicted", "realized"],
-    "chain_stability.csv": ["gain_mae", "mean_gain"],
-    "recovery.csv": ["gain_mae", "mean_gain"],
 }
 
 
 def mark_scores(folder: Path):
-    """Mark a newly created artifact directory, including standalone script runs."""
+    """Mark the score unit for this run."""
     (folder / "score_unit.txt").write_text(SCORE_UNIT + "\n")
 
 
 def score_scale(folder: Path):
     """Unmarked, pre-conversion ChaosNLI artifacts used natural logarithms."""
-    if folder.name == "recovery":
-        folder = folder.parent
     marker = folder / "score_unit.txt"
     config = folder.parent / "config.json"
     unit = marker.read_text().strip() if marker.exists() else None

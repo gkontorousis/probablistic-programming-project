@@ -8,9 +8,8 @@ from ..units import read_scores
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("artifacts", type=Path)
-parser.add_argument("--paper", action="store_true", help="Also refresh report/fifth-vote.pdf")
+parser.add_argument("--output", type=Path, default=Path("report/fifth-vote.pdf"))
 args = parser.parse_args()
-plt.rcParams.update({"svg.hashsalt": "chaosnli", "svg.fonttype": "none"})
 data = read_scores(args.artifacts / "calibration.csv")
 data = data.query("model == 'mixture' and n == 4")
 ink, teal, ochre = "#152D40", "#00776E", "#AD5014"
@@ -37,6 +36,4 @@ for s, ax in enumerate(axes):
 axes[0].set_ylabel("Measured gain (millibits)")
 fig.supxlabel("Gain predicted by the mixture (millibits)", fontsize=10, y=.015)
 fig.subplots_adjust(left=.08, right=.98, bottom=.20, top=.87, wspace=.12)
-fig.savefig("docs/eda/fifth-vote.svg", metadata={"Date": None})
-if args.paper:
-    fig.savefig("report/fifth-vote.pdf", metadata={"CreationDate": None})
+fig.savefig(args.output, metadata={"CreationDate": None})

@@ -1,17 +1,14 @@
-"""Fixed-budget acquisition experiment on the ChaosNLI validation split."""
+"""Posterior predictions and paired allocation replays for ChaosNLI."""
 
-import argparse
 import csv
 import heapq
 import itertools
-from pathlib import Path
 
 import numpy as np
 from scipy.special import digamma, gammaln, logsumexp, softmax, xlogy
 
-from .data import load_data, split_premises
 from .models import fit
-from .units import LN2, mark_scores
+from .units import LN2
 
 CAP = 20
 BUDGETS = (1, 2, 5, 10)
@@ -71,14 +68,14 @@ def acquisition_table(counts, step, alpha, mass):
     independent = q[:, :, None] * q[:, None, :]
     predictive = (joint * np.log2(joint / independent)).sum(axis=(1, 2))
     assert np.all(predictive >= -1e-10) and np.all(predictive <= latent + 1e-10)
+    drop = entropy[active] - (q[active] * entropy[step[active]]).sum(axis=1)
+    np.testing.assert_allclose(drop, predictive[active], atol=1e-12)
     # Integrate over possible votes to control for corpus and depth alone.
     by_depth = np.bincount(depth, weights=evidence * predictive)
     return q, predictive, latent, entropy, by_depth[depth]
 
 
-def make_tables(training_counts, training_source, output):
-    counts, step = states()
-    probabilities, scores = {}, {"uniform": -counts.sum(axis=1)[None, :].repeat(2, axis=0)}
+def fit_models(training_counts, training_source, output):
     for model in ("source", "mixture"):
         alpha, weights = fit(model, training_counts, training_source, save_to=output)
         if weights is None:
@@ -87,17 +84,20 @@ def make_tables(training_counts, training_source, output):
         else:
             mass = np.stack([weights, 1 - weights], axis=2)
         np.savez(output / f"{model}.npz", alpha=alpha, mass=mass)
-        tables = [
-            acquisition_table(counts, step, alpha[:, s].reshape(-1, 3), mass[:, s].ravel())
-            for s in (0, 1)
-        ]
+
+
+def tables_from_fits(priors):
+    counts, step = states()
+    probabilities, scores = {}, {"uniform": -counts.sum(axis=1)[None, :].repeat(2, axis=0)}
+    for model, prior in priors.items():
+        tables = [acquisition_table(counts, step, alpha, mass) for alpha, mass in prior]
         q, predictive, latent, entropy, static = map(np.stack, zip(*tables))
         probabilities[model] = q
         scores[f"predictive_{model}"] = predictive
         if model == "mixture":
             scores.update(latent=latent, entropy=entropy, corpus_depth=static)
-    print("Verified posterior identities for both models and corpora across", len(counts), "states")
-    return step, probabilities, scores
+    print("Verified posterior identities for all models and corpora across", len(counts), "states")
+    return counts, step, probabilities, scores
 
 
 def replay_panels(counts, rng):
@@ -181,22 +181,3 @@ def run_replays(counts, source, step, probabilities, scores, output):
                     np.testing.assert_allclose(delta, 0)
                 print(model, budget, rule, "mean, delta, paired MCSE (bits/vote)",
                       *np.round([losses.mean(), delta.mean(), delta.std(ddof=1)/np.sqrt(len(delta))], 7))
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--data", type=Path)
-    args = parser.parse_args()
-    args.output.mkdir(parents=True, exist_ok=False)
-    mark_scores(args.output)
-    counts, source, premises, _ = load_data(args.data)
-    train, dev = split_premises(source, premises)
-    assert (train.sum(), dev.sum(), (~(train | dev)).sum()) == (1863, 631, 619)
-    assert set(premises[train]).isdisjoint(premises[dev])
-    tables = make_tables(counts[train], source[train], args.output)
-    run_replays(counts[dev], source[dev], *tables, args.output)
-
-
-if __name__ == "__main__":
-    main()

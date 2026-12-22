@@ -1,4 +1,4 @@
-"""Audit a finished run and export small tables that can accompany the Markdown."""
+"""Verify the paired estimates and export the report's loss comparisons."""
 
 import argparse
 import json
@@ -8,6 +8,26 @@ import numpy as np
 import pandas as pd
 
 from ..units import read_scores, score_scale
+
+
+def validation_checks(folder):
+    """Reconstruct the component profiles, fifth-vote means and Table 3."""
+    with np.load(folder / "mixture.npz") as fit:
+        alpha = fit["alpha"]
+        profiles = alpha / alpha.sum(axis=-1, keepdims=True)
+    print("Mean component probabilities by corpus (SNLI, MNLI) and label (E, N, C)")
+    print(profiles.mean(axis=0).round(3))
+
+    histories = read_scores(folder / "calibration.csv").query("model == 'mixture' and n == 4")
+    gains = histories[["predicted", "realized"]].mul(histories.probability, axis=0)
+    print("Frequency-weighted fifth-vote gains in bits")
+    print(gains.groupby(histories.source).sum())
+
+    simulations = pd.read_csv(folder / "generators.csv").query("predictor == 'mixture'")
+    risk = simulations.pivot(index=["generator", "seed"], columns="rule", values="risk")
+    delta = risk[["mixture", "empirical"]].sub(risk.uniform, axis=0) * score_scale(folder)
+    print("Simulated policy differences from equal allocation in bits")
+    print(delta.groupby(level="generator").agg(["mean", "sem"]))
 
 
 def summarize(run, destination):
@@ -60,13 +80,8 @@ def summarize(run, destination):
         return [means[0], *np.quantile(means[1:], [.025, .975]),
                 diff[:, 0].std(ddof=1) / np.sqrt(len(seeds))]
 
-    for name, left, right in [
-        ("empirical_vs_mixture", "empirical_policy_mixture_predictor", "mixture_allocation"),
-        ("single_vs_mixture", "source_policy_mixture_predictor", "mixture_allocation"),
-        ("empirical_vs_single", "empirical_policy_mixture_predictor", "source_policy_mixture_predictor"),
-    ]:
-        table.loc[name] = paired(left, right)
-    destination.mkdir(parents=True, exist_ok=True)
+    table.loc["single_vs_mixture"] = paired("source_policy_mixture_predictor", "mixture_allocation")
+    destination.mkdir(parents=True, exist_ok=False)
     table["score_unit"] = "bits"
     table.to_csv(destination / "differences.csv", float_format="%.9f")
     summary = replays.groupby(["predictor", "policy", "budget"])[
@@ -74,6 +89,11 @@ def summarize(run, destination):
     summary["score_unit"] = "bits"
     summary.to_csv(destination / "policies.csv", float_format="%.9f")
     print(table.to_string())
+    print("Mean losses at five votes per pair")
+    print(comparison.mean().unstack())
+    print("Mixture policy wins over equal allocation", (data.predictive_mixture < equal).sum())
+    if config.get("evaluation_split", "validation") == "validation":
+        validation_checks(folder)
 
 
 if __name__ == "__main__":
