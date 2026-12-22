@@ -32,50 +32,50 @@ These questions depend on different features of a Bayesian model. A forecast use
 \subsection{Data and observation model}
 The ChaosNLI authors selected 1,514 SNLI and 1,599 matched MNLI pairs whose majority label received exactly three of the five original votes, then collected 100 new judgments per pair \cite{nie}. We use those 100 judgments. Of 2,627 distinct premises, 455 recur with different hypotheses. To keep related pairs together, we split by premise within corpus (seed 42), giving 1,863 training, 631 validation and 619 test pairs. We fit the models on all 100 votes per training pair. At evaluation the predictor sees only the corpus and the few votes revealed for each pair.
 
-Let $p_i=(p_{iE},p_{iN},p_{iC})$ be pair $i$'s response probabilities. Given $p_i$, votes are independent categorical draws. Write $c_i$ for the full panel and $y$ for counts of $n=\sum_k y_k$ revealed votes. All orderings have the same probability. Dividing $n!$ by permutations within each label counts the distinct orderings, giving the multinomial likelihood
+Index the labels by $k\in\{E,N,C\}$, for entailment, neutral, and contradiction. We model each pair $i$ with a latent response probability vector $p_i=(p_{iE},p_{iN},p_{iC})$. We infer $p_i$ from the observed votes, which are independent categorical draws given $p_i$. Write $c_i$ for the count vector of all 100 judgments and $y=(y_E,y_N,y_C)$ for the counts of $n=\sum_k y_k$ revealed votes.
+
+To count the sequences with tally $y$, choose $y_E$ of the $n$ vote positions for entailment, then $y_N$ of the remaining positions for neutral. The remaining positions go to contradiction. Each choice gives one sequence with probability $\prod_k p_{ik}^{y_k}$. Multiplying by the number of choices gives the multinomial likelihood
 \[
-P(y\mid p_i)=M(y)\prod_k p_{ik}^{y_k},
-\qquad M(y)=\frac{n!}{\prod_k y_k!}.
+\begin{aligned}
+M(y)&=\binom{n}{y_E}\binom{n-y_E}{y_N},\\
+P(y\mid p_i)&=M(y)\prod_k p_{ik}^{y_k}.
+\end{aligned}
 \]
 
 \subsection{A corpus-specific Dirichlet prior}
-To share information across pairs, the baseline draws $p_i\mid s\sim\Dir(\alpha_s)$ for corpus $s$ with independent standard normal priors on the entries of $\ln\alpha_s$. Fix $\alpha_s=\alpha$ and omit $i$. On the triangle of nonnegative probabilities summing to one, the density is \cite{dirichlet}
-\[
-\begin{aligned}
-f(p\mid\alpha)&=\frac{\prod_k p_k^{\alpha_k-1}}{\mathcal B(\alpha)},\\
-\mathcal B(\alpha)&=\frac{\prod_k\Gamma(\alpha_k)}{\Gamma(A)},
-\qquad A=\sum_k\alpha_k.
-\end{aligned}
-\]
-The normalizer $\mathcal B(\alpha)$ integrates the numerator over this triangle. The gamma function extends factorials via $\Gamma(1)=1$ and $\Gamma(x+1)=x\Gamma(x)$ for $x>0$.
+For each corpus $s$, the baseline uses a three-entry parameter vector $\alpha_s=(\alpha_{sE},\alpha_{sN},\alpha_{sC})$. This vector defines a Dirichlet distribution for the response probabilities of pairs in that corpus, $p_i\mid s\sim\Dir(\alpha_s)$. We learn $\alpha_s$ from the training panels. Before fitting, we assign each log entry $\ln\alpha_{sk}$ an independent standard normal prior. Exponentiating the log entries ensures that each $\alpha_{sk}$ is positive.
 
-Bayes' rule gives the posterior density
+To see how the update works, fix $\alpha_s=\alpha$ and write $p$ for one pair's response probabilities. The Dirichlet assigns relative weight $\prod_k p_k^{\alpha_k-1}$ to each $p$. The density divides this weight by $\mathcal B(\alpha)$, the total weight over the triangle of possible probability vectors \cite{dirichlet}.
+
+Bayes' rule multiplies the prior density by the likelihood of the revealed counts. Keeping the factors that depend on $p$ gives
 \[
-f(p\mid y,\alpha)=\frac{P(y\mid p)f(p\mid\alpha)}{P(y\mid\alpha)}.
+f(p\mid y,\alpha)\propto
+\prod_k p_k^{y_k}\prod_k p_k^{\alpha_k-1}
+=\prod_k p_k^{\alpha_k+y_k-1}.
 \]
-The denominator is constant in $p$. Multiplying likelihood and prior adds the exponents, so the posterior is proportional to $\prod_k p_k^{\alpha_k+y_k-1}$. It is again Dirichlet with parameter $\alpha+y$. This property, conjugacy, lets us interpret $\alpha$ as pseudocounts.
+The posterior is $\Dir(\alpha+y)$. We call the entries of $\alpha$ pseudocounts because each observed vote adds one to the prior parameter for its label. This update within the same distribution family is called conjugacy.
 
 \paragraph{Predictive moments.}
-Write $\E_\alpha$ for expectation under $\Dir(\alpha)$. We need the mean of $p$ to predict a judgment and its second moments to value an annotation. Multiplying the density by $\prod_k p_k^{v_k}$ for $v_k\ge0$ shifts its exponents in exactly the same way. Integrating gives
+Given $p$, one vote has probability $p_j$ of label $j$, and two votes have probability $p_jp_k$ of labels $j$ then $k$. Averaging these quantities over $p$ gives the first and second predictive moments. Write $\E_\alpha$ for expectation under $\Dir(\alpha)$. Multiplying the density by $\prod_k p_k^{v_k}$ for $v_k\ge0$ shifts the exponents from $\alpha_k-1$ to $\alpha_k+v_k-1$. Integrating gives the ratio of the corresponding normalizers,
 \begin{equation}
 \E_\alpha\!\left[\prod_k p_k^{v_k}\right]
 =\frac{\mathcal B(\alpha+v)}{\mathcal B(\alpha)}.
 \label{eq:moment}
 \end{equation}
-Let $e_j$ be the unit vector for label $j$ and $\delta_{jk}$ equal one for $j=k$ and zero otherwise. For $v=e_j$, the gamma recurrence leaves a factor $\alpha_j$ in the numerator and $A$ in the denominator. Applying it again for $v=e_j+e_k$ gives the second moment,
+Let $A=\sum_k\alpha_k$, let $e_j$ be the unit vector for label $j$, and let $\delta_{jk}$ equal one for $j=k$ and zero otherwise. Evaluating Eq.~\eqref{eq:moment} for $v=e_j$ and $v=e_j+e_k$ gives
 \begin{equation}
 \E_\alpha[p_j]=\frac{\alpha_j}{A}=\mu_j,\qquad
 \E_\alpha[p_jp_k]=\frac{\alpha_j(\alpha_k+\delta_{jk})}{A(A+1)}.
 \label{eq:two}
 \end{equation}
-For repeated labels the second factor increases by one. Applying the first moment to $\alpha+y$ gives the next-vote probability for $n>0$,
+After observing $y$, divide the updated pseudocount for label $k$ by the updated total to predict the next vote. For $n>0$, this blends the prior mean with the observed vote frequency,
 \[
 \begin{aligned}
 q_k(y\mid\alpha)&=\frac{\alpha_k+y_k}{A+n}\\
 &=\frac{A}{A+n}\mu_k+\frac{n}{A+n}\frac{y_k}{n}.
 \end{aligned}
 \]
-Before any observations the forecast is $\mu$. As votes accumulate their frequencies receive increasing weight. The concentration $A$ determines how strongly the prior pulls observed frequencies toward $\mu$. It also constrains dependence. For $j\ne k$, subtracting $\mu_j\mu_k$ from the second moment gives $\operatorname{Cov}_\alpha(p_j,p_k)=-\mu_j\mu_k/(A+1)$. At a fixed mean, one scale governs all three covariances.
+Before any votes, the forecast is $\mu$. The total pseudocount $A$, called the concentration, determines how much weight the prior retains as votes accumulate. It also governs how the probabilities vary together. For $j\ne k$, subtracting $\mu_j\mu_k$ from the second moment gives $\operatorname{Cov}_\alpha(p_j,p_k)=-\mu_j\mu_k/(A+1)$, so at a fixed mean all three covariances depend on the same $A$.
 
 \subsection{A mixture for two patterns of disagreement}
 Among 604 MNLI pairs with fewer than 60 votes for the leading label, \citet[Table 4]{jiang} counted labels receiving at least 20 votes. They found 291 E--N splits, 205 N--C, 32 E--C and 76 three-way splits. These patterns motivate two components with opposite orderings of E and C. Neutral can dominate either.
