@@ -11,10 +11,8 @@ LN2 = np.log(2.0)
 
 # Explicit schemas prevent converting probabilities, ranks or panel-check intervals.
 SCORE_COLUMNS = {
-    "replays.csv": ["loss", "snli_loss", "mnli_loss"],
     "contrasts.csv": ["loss", "snli", "mnli"],
     "intervals.csv": ["difference", "low", "high", "mcse"],
-    "calibration.csv": ["predicted", "realized"],
 }
 
 

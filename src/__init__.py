@@ -1,1 +1,1 @@
-"""Bayesian prediction and adaptive allocation for ChaosNLI votes."""
+"""Bayesian prediction of human judgments from five ChaosNLI votes."""

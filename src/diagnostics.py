@@ -1,14 +1,11 @@
-"""Retain chain structure and check the predictive quantities used to buy votes."""
-
-from itertools import combinations
+"""Sampler diagnostics (§4.2) and the three-way disagreement check (§5.3)."""
 
 import arviz as az
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
 
-DEPTHS = (1, 4, 9)
-RECOVERY_SEED = 841
+PANEL_SEED = 733
+PANEL_REPLICATES = 1000
 
 
 def save_diagnostics(trace, name, output):
@@ -31,69 +28,26 @@ def save_diagnostics(trace, name, output):
     print(name, "minimum tail ESS", summary.ess_tail.min(), "minimum BFMI", min(az.bfmi(trace)))
 
 
-def moments(grid, alpha, mass):
-    from .allocation import posterior_table
-    q, joint, _, evidence = posterior_table(grid, alpha.reshape(-1, 3), mass.ravel())
-    gain = (joint * np.log2(joint / (q[:, :, None] * q[:, None, :]))).sum(axis=(1, 2))
-    return joint, gain, evidence
+def panel_check(counts, source, priors, output):
+    """Replicate observed panel statistics with each fitted predictive prior."""
+    def three_way_share(x):
+        selected = x[x.max(axis=1) < 60]
+        return (selected.min(axis=1) >= 20).mean()
 
-
-def compare_moments(grid, reference, candidate):
-    """Weight errors by the probability of reaching each prefix at fixed depth."""
-    joint, gain, prob = reference
-    other, estimate, _ = candidate
-    for depth in DEPTHS:
-        keep = grid.sum(axis=1) == depth
-        w = prob[keep]
-        np.testing.assert_allclose(w.sum(), 1)
-        tv = np.abs(joint[keep] - other[keep]).sum(axis=(1, 2)) / 2
-        error = abs(gain[keep] - estimate[keep])
-        yield dict(depth=depth, joint_tv=np.sum(w * tv), gain_mae=np.sum(w * error),
-                   mean_gain=np.sum(w * gain[keep]),
-                   rank_correlation=spearmanr(gain[keep], estimate[keep]).statistic)
-
-
-def stability(output):
-    """Compare every pair of chains, keeping corpus and vote depth fixed."""
-    from .allocation import states
-    grid, _ = states()
-    grid = grid[np.isin(grid.sum(axis=1), DEPTHS)]
-    rows = []
-    with np.load(output / "mixture_chains.npz") as draws:
-        alpha, weight = draws["posterior__alpha"], draws["posterior__w"]
-    for s in (0, 1):
-        chains = [moments(grid, a[:, s], np.stack([w[:, s], 1 - w[:, s]], axis=-1))
-                  for a, w in zip(alpha, weight)]
-        for i, j in combinations(range(len(chains)), 2):
-            for metric in compare_moments(grid, chains[i], chains[j]):
-                rows.append(dict(source=s, chain_a=i, chain_b=j, **metric))
-    pd.DataFrame(rows).to_csv(output / "chain_stability.csv", index=False)
-
-
-def recovery(source, output):
-    """One fixed-parameter recovery experiment, using training corpus sizes only."""
-    from .allocation import states
-    from .models import fit
-    output.mkdir()
-    rng = np.random.default_rng(RECOVERY_SEED)
-    # Two synthetic corpora with different concentrations and component weights.
-    alpha = np.array([[[.8, 1., .25], [.2, 1., 1.]],
-                      [[6., 3., .6], [.6, 2., 1.5]]])
-    mass = np.array([[.7, .3], [.55, .45]])
-    z = (rng.random(len(source)) > mass[source, 0]).astype(int)
-    gamma = rng.gamma(alpha[source, z])
-    p = gamma / gamma.sum(axis=1, keepdims=True)
-    counts = rng.multinomial(100, p)
-    np.savez_compressed(output / "truth.npz", alpha=alpha, mass=mass, p=p,
-                        counts=counts, source=source, component=z, seed=RECOVERY_SEED)
-    fitted, weights = fit("mixture", counts, source, save_to=output)
-    grid, _ = states()
-    grid = grid[np.isin(grid.sum(axis=1), DEPTHS)]
+    # Keep the original source, mixture, empirical sampling order for seed 733.
+    rng = np.random.default_rng(PANEL_SEED)
     rows = []
     for s in (0, 1):
-        truth = moments(grid, alpha[s], mass[s])
-        posterior = moments(grid, fitted[:, s], np.stack([weights[:, s], 1-weights[:, s]], axis=-1))
-        for metric in compare_moments(grid, truth, posterior):
-            rows.append(dict(source=s, **metric))
-    pd.DataFrame(rows).to_csv(output / "recovery.csv", index=False)
-
+        obs = counts[source == s]
+        for model, prior in priors.items():
+            alpha, mass = prior[s]
+            samples = []
+            for _ in range(PANEL_REPLICATES):
+                index = rng.choice(len(alpha), len(obs), p=mass/mass.sum())
+                x = rng.gamma(alpha[index])
+                panels = rng.multinomial(100, x / x.sum(axis=1, keepdims=True))
+                samples.append(three_way_share(panels))
+            lo, mid, hi = np.quantile(samples, [.025, .5, .975])
+            rows.append(dict(source=s, model=model, metric="ENC", observed=three_way_share(obs),
+                             low=lo, median=mid, high=hi))
+    pd.DataFrame(rows).to_csv(output / "panel_checks.csv", index=False)

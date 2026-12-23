@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from .units import SCORE_UNIT, mark_scores
-from . import allocation, data, diagnostics, investigate, models
+from . import data, diagnostics, models, prediction, scoring
 
 
 def manifest(directory, output, *, reserved_test=False):
@@ -45,31 +45,19 @@ def evaluate(directory, output, fit_run):
     )
     if fit_run is None:
         fitted = output
-        allocation.fit_models(training, groups, output)
-        diagnostics.stability(output)
+        for name in ("source", "mixture"):
+            models.fit(name, training, groups, save_to=output)
     else:
         fitted = fit_run / "artifacts"
         if (output / "split.csv").read_bytes() != (fitted / "split.csv").read_bytes():
             raise ValueError("The saved fits used a different split manifest")
 
-    priors = {name: investigate.fitted_prior(fitted / f"{name}.npz")
+    priors = {name: prediction.fitted_prior(fitted / f"{name}.npz")
               for name in ("source", "mixture")}
-    priors["empirical"] = investigate.empirical_prior(training, groups)
-    grid, step, q, scores = allocation.tables_from_fits(priors)
-    gain = {name: scores[f"predictive_{name}"] for name in priors}
-    gain["latent"] = scores["latent"]
-
-    # The exploratory empirical comparison uses the same paired streams at five votes.
-    predictors = {name: q[name] for name in ("source", "mixture")}
-    policies = {key: value for key, value in scores.items() if key != "predictive_empirical"}
-    allocation.run_replays(panels, source, step, predictors, policies, output)
-    investigate.compare(panels, source, premises, step, q, gain, output)
-
+    priors["empirical"] = prediction.empirical_prior(training, groups)
+    scoring.compare(panels, source, premises, prediction.prediction_tables(priors), output)
     if fit_run is None:
-        investigate.panel_check(training, groups, priors, output)
-        investigate.calibration(panels, source, grid, step, q["mixture"], gain["mixture"], output)
-        investigate.generator_check(priors, source, step, q, gain, output)
-        diagnostics.recovery(groups, output / "recovery")
+        diagnostics.panel_check(training, groups, priors, output)
 
 
 def configuration():
@@ -86,10 +74,12 @@ def configuration():
                                                             "MPLCONFIGDIR", "VECLIB_MAXIMUM_THREADS")}),
         revision=data.REVISION, data_sha256=data.FILES, split_seed=data.SPLIT_SEED,
         sampling=models.SAMPLING, target_accept=models.ACCEPT,
-        replay_seeds=[allocation.SEEDS.start, allocation.SEEDS.stop - 1],
-        budgets=allocation.BUDGETS, cap=allocation.CAP,
-        bootstrap_seed=29, bootstrap_replicates=1000, panel_seed=733, panel_replicates=1000,
-        recovery_seed=diagnostics.RECOVERY_SEED, bootstrap_columns=investigate.CONTRASTS,
+        primary_contrast=scoring.CONTRASTS[0], exploratory_contrast=scoring.CONTRASTS[1],
+        revealed=prediction.REVEALED, withheld=scoring.WITHHELD,
+        replay_seeds=[scoring.SEEDS.start, scoring.SEEDS.stop - 1],
+        bootstrap_seed=scoring.BOOTSTRAP_SEED, bootstrap_replicates=scoring.BOOTSTRAP_REPLICATES,
+        panel_seed=diagnostics.PANEL_SEED, panel_replicates=diagnostics.PANEL_REPLICATES,
+        bootstrap_columns=scoring.CONTRASTS,
     )
 
 
@@ -110,13 +100,19 @@ def main():
     config = configuration()
     config["evaluation_split"] = "reserved" if args.split == "test" else "validation"
     if fit_run:
+        training_config = json.loads((fit_run / "config.json").read_text())
+        if (training_config.get("evaluation_split") != "validation"
+                or not (fit_run / "record.md").is_file()
+                or "Status **completed**" not in (fit_run / "record.md").read_text()):
+            parser.error("--fit-run must point to a completed validation run")
+        for key in ("revision", "data_sha256", "split_seed", "sampling", "target_accept"):
+            if training_config[key] != config[key]:
+                parser.error(f"Validation run has a different {key}")
         inputs = ("config.json", "artifacts/split.csv", "artifacts/source.npz", "artifacts/mixture.npz")
         config["fit_run"] = str(fit_run)
         config["fit_sha256"] = {
             name: hashlib.sha256((fit_run / name).read_bytes()).hexdigest() for name in inputs
         }
-        config["primary_contrast"] = "predictive_mixture minus uniform with the mixture predictor"
-        config["primary_budget"] = 5
     args.run.mkdir(parents=True, exist_ok=False)
     output = args.run / "artifacts"
     output.mkdir()
@@ -143,17 +139,20 @@ def main():
         files = sorted(str(p.relative_to(args.run)) for p in output.rglob("*") if p.is_file())
         record = [
             f"# ChaosNLI {config['evaluation_split']} evaluation",
-            "Scores, gains and uncertainty estimates are in bits per vote.",
+            "Five revealed votes per pair. Scores are in bits per withheld judgment.",
             f"Status **{status}** in {time.monotonic() - started:.1f} s.",
             f"Command `{config['command']}`", f"Git revision `{config['commit']}`",
             f"Data revision `{data.REVISION}`. Premise seed 42. 1,863 training, 631 validation, 619 reserved.",
-            "Training seed 47, replay seeds 1000–1099, bootstrap 29, panel checks 733, recovery 841.",
+            "Training seed 47, partition seeds 1000–1099, bootstrap 29.",
+            "We compare the two-component mixture with a single Dirichlet. The empirical prior is exploratory.",
             "[Environment, hashes and settings](config.json) · [Log](run.log)", "",
             *[f"- [{path}]({path})" for path in files],
         ]
         if fit_run:
-            record.insert(7, "Test used the saved validation posteriors. The run configuration records their hashes.")
-        (args.run / "record.md").write_text("\n\n".join(record[:7]) + "\n" + "\n".join(record[7:]) + "\n")
+            record.insert(7, "Test used saved training posteriors. See config.json for the validation run and hashes.")
+        else:
+            record.insert(7, "Training panel simulations used seed 733.")
+        (args.run / "record.md").write_text("\n\n".join(record[:9]) + "\n" + "\n".join(record[9:]) + "\n")
     print(f"Finished. Results in {output}/intervals.csv")
 
 

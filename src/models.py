@@ -73,4 +73,10 @@ def fit(name, counts, groups, *, save_to):
     alpha = trace.posterior.alpha.values
     alpha = alpha.reshape(-1, *alpha.shape[2:])
     weights = trace.posterior.w.values.reshape(-1, 2) if name == "mixture" else None
-    return alpha, weights
+    if weights is None:
+        alpha = alpha[:, :, None, :]
+        mass = np.ones(alpha.shape[:3])
+    else:
+        mass = np.stack([weights, 1 - weights], axis=2)
+    # Shape: posterior draw, corpus, component, then label for alpha.
+    np.savez(save_to / f"{name}.npz", alpha=alpha, mass=mass)

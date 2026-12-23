@@ -2,44 +2,41 @@
 \usepackage[accepted]{icml2025}
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb,booktabs,graphicx,microtype}
-\usepackage[colorlinks=true,allcolors=blue,pdftitle={Which sentence pair deserves the next vote?},pdfauthor={George Kontorousis}]{hyperref}
+\usepackage{tikz}
+\usepackage[colorlinks=true,allcolors=blue,pdftitle={Learning Patterns of Human Disagreement with Dirichlet Mixtures},pdfauthor={George Kontorousis}]{hyperref}
 \newcommand{\E}{\mathbb{E}}
 \newcommand{\Dir}{\mathrm{Dir}}
 \newcommand{\cat}{\mathrm{Categorical}}
 \newcommand{\DirMult}{\operatorname{DirMult}}
-\newcounter{rq}
-\renewcommand{\therq}{RQ\arabic{rq}}
-\newcommand{\researchquestion}[2]{\par\noindent\refstepcounter{rq}\label{rq:#1}\textbf{\therq\ --- #2.}}
 \newcommand{\captext}[1]{\par{\small #1\par}}
 \newcommand{\refentry}[3]{\par\hangindent=1.5em\hangafter=1 #1. \href{#2}{#3}\par}
 \raggedbottom
-\title{Which Sentence Pair Deserves the Next Vote?\\Bayesian Prediction and Adaptive Annotation in NLI}
+\title{Learning Patterns of Human Disagreement with Dirichlet Mixtures}
 \author{George Kontorousis \\ McGill University}
 \begin{document}
 \maketitle
 \begin{abstract}
-We use a few votes per sentence pair in ChaosNLI to predict another reader's judgment and decide which pair to annotate next. A Bayesian mixture of Dirichlet distributions captures recurring patterns of disagreement. We estimate the benefit of another annotation by jointly predicting two future judgments. On 619 held-out pairs with five judgments each, the mixture reduced log loss by 1.31\% relative to a single Dirichlet per corpus. Reallocating the same budget with the mixture reduced pooled loss by a further 0.26\% ($-0.00285$ bits per judgment, 95\% premise bootstrap interval $[-0.00522,-0.00052]$). The shared policy improved SNLI scores and worsened MNLI scores. Separate corpus budgets gave similar pooled gains and reduced loss on both corpora.
+A majority label can hide substantial disagreement among readers of the same sentence pair. We study how accurately five judgments predict another reader's response in natural language inference. Using ChaosNLI, we learn a prior over response probabilities from pairs with 100 judgments each. On 619 held-out pairs, a two-component Dirichlet mixture reduced mean log loss by 1.31\% relative to a single Dirichlet per corpus. An exploratory prior with one component per training pair reduced loss by a further 0.40\%. Both parametric models generated more three-way splits than we observed in the training panels, even though the mixture improved prediction in both corpora.
 \end{abstract}
 
 \section{Introduction}
-In natural language inference (NLI), readers judge whether a premise entails a hypothesis (E), leaves it open (neutral, N), or contradicts it (C). Readers can disagree even in large panels \cite{nie,jiang}. We ask two questions.
+In natural language inference (NLI), readers judge whether a premise entails a hypothesis (E), leaves it open (neutral, N), or contradicts it (C). A common way to assign a single label to a sentence pair is to take a majority vote. The same label can then represent near unanimity or a narrow majority. In reducing the votes to a single label, we lose information about how likely another reader is to agree.
 
-\researchquestion{prediction}{Prediction} How accurately can we predict another reader's response from a few votes on the same pair?
+To study what happens when the majority is narrow, \citet{nie} selected sentence pairs from SNLI and MNLI for which the leading label received just three of five votes. They collected 100 new judgments per pair as part of ChaosNLI. The most frequent response in the larger panel differed from the original majority label for about a quarter of the selected SNLI pairs and nearly a third of the selected MNLI pairs \citep[Table~2]{nie}. Even in the larger panels, readers often disagreed. Some of this variation has a linguistic basis. Readers may agree on what a premise says yet differ in the assumptions they are willing to make about what it implies \cite{jiang}.
 
-\researchquestion{allocation}{Allocation} With a fixed budget, can we improve predictions by using the votes observed so far to decide which pair to annotate next?
+One way to study this disagreement is to infer an underlying class for each pair. \citet{gruber} take this approach on the SNLI subset of ChaosNLI and examine how the boundaries between inferred classes vary with the number of judgments available. Our interest is in the judgments themselves. Even if we knew which label the writer intended, we would still need to estimate how often readers choose each of the three labels.
 
-The distinction matters because persistent disagreement need not indicate uncertainty about the distribution of responses. If we already know how a population of readers divides between two labels, another judgment will tell us little even when the next response is hard to predict.
+We therefore study how accurately we can predict another reader's judgment from a few votes on the same sentence pair. With so few observations, even a plausible response may be missing from the votes we see. To estimate how likely another reader is to choose it, we draw on patterns of disagreement across other pairs in the same corpus. We give each pair its own distribution over responses and learn a Bayesian prior over these distributions from pairs with 100 judgments each.
 
-These questions depend on different features of a Bayesian model. A forecast uses the posterior mean of the response probabilities. Allocation depends on how much an observation could change that mean. We compare predictors at equal annotation depth, then hold the predictor fixed to isolate the effect of reallocating judgments. On the held-out test set, the improvement from changing the predictor was larger than the improvement from reallocating votes. To examine how the model values additional votes, we compare its predicted benefit of a fifth vote with the benefit measured on human validation panels.
+Our baseline uses a single Dirichlet prior, which pulls every estimate toward the same corpus average. Yet \citet{jiang} found two common patterns of disagreement in MNLI. On some pairs, readers split mainly between entailment and neutral. On others, they split between neutral and contradiction. We therefore compare the baseline with a mixture of two Dirichlet distributions. The votes on a new pair help determine how much each pattern influences the prediction.
 
-\paragraph{Related work.}
-\citet{nie} compared NLI models on majority-label accuracy and agreement with human response distributions. \citet{gruber} varied the numbers of pairs and annotations to study the stability of inferred class boundaries on ChaosSNLI. We fix the set of pairs and model a continuous response distribution for each. Our aim differs from allocating judgments to identify a correct class \cite{chen}. We adapt the predictive information gain of \citet{epig} to forecast a new judgment on the same pair.
+We evaluate both models on 619 held-out pairs. Given only the corpus and five votes per pair, each model predicts how other readers will respond. We score these predictions by the probability assigned to each withheld judgment. The mixture reduced average log loss from 1.113 to 1.098 bits per judgment, a 1.31\% improvement over the single Dirichlet.
 
 \section{Modeling human disagreement in NLI}
 We use a few votes per pair to predict the distribution of labels among other readers.
 
 \subsection{The ChaosNLI dataset}
-\href{https://aclanthology.org/D15-1075/}{SNLI} uses image captions as premises. \href{https://aclanthology.org/N18-1101/}{MNLI} spans multiple genres. \citet{nie} selected 1,514 SNLI and 1,599 matched MNLI pairs whose majority label received exactly three of five original votes. They collected 100 new judgments per pair. We use all 100 in training. At evaluation, the predictor sees only the corpus and revealed votes, never the text.
+\href{https://aclanthology.org/D15-1075/}{SNLI} uses image captions as premises. \href{https://aclanthology.org/N18-1101/}{MNLI} spans multiple genres. We use its matched subset, which covers the same genres as the original MNLI training set. \citet{nie} selected 1,514 SNLI and 1,599 MNLI pairs whose majority label received exactly three of five original votes. They collected 100 new judgments per pair. We use all 100 in training. At evaluation, the predictor sees only the corpus and revealed votes, never the text.
 
 \subsection{Modeling human judgments}
 \label{sec:observations}
@@ -54,11 +51,9 @@ P(y\mid p_i)&=M(y)\prod_k p_{ik}^{y_k}.
 \label{eq:likelihood}
 \end{equation}
 
-\subsection{Prediction and annotation objectives}
+\subsection{Predicting the next judgment}
 \label{sec:objectives}
-For \ref{rq:prediction}, we use the first $n$ votes to predict the next judgment $V=V_{i,n+1}$. We assign each label $k$ a probability $q_k(y)=P(V=k\mid y)$. A higher probability for the observed label $b$ lowers our log loss $-\log_2 q_b(y)$ in bits.
-
-Each extra vote leaves one fewer for another pair. For \ref{rq:allocation}, we choose where to spend each vote to minimize the final average loss across pairs.
+Given the counts $y$ from the first $n$ votes, we want to predict the next judgment $V=V_{i,n+1}$. We assign each label $k$ a probability $q_k(y)=P(V=k\mid y)$. If the next reader chooses label $b$, we score the prediction by its log loss $-\log_2 q_b(y)$ in bits. The more probability we assign to the observed label, the lower the loss.
 
 \section{Bayesian prediction of human judgments}
 Predicting from observed frequencies $y_k/n$ assigns zero probability to unseen labels. If the next reader chooses one, the loss is infinite. To keep every label possible, we learn a prior from other pairs in the same corpus.
@@ -97,6 +92,7 @@ q_k(y;\alpha)=P(V=k\mid y,\alpha)
 Even unseen labels retain positive probability. For $n>0$, Eq.~\eqref{eq:predict} weights the prior mean $\mu_k$ by $A/(A+n)$ and the observed frequency $y_k/n$ by $n/(A+n)$. A higher concentration $A$ gives the prior more influence.
 
 \subsection{A mixture for two patterns of disagreement}
+\label{sec:patterns}
 A single Dirichlet pulls all pairs toward one corpus mean. Yet among 604 MNLI pairs with fewer than 60 votes for the leading label, \citet[Table 4]{jiang} found 291 E--N splits, 205 N--C, 32 E--C and 76 three-way splits, counting labels with at least 20 votes.
 
 We therefore mix two Dirichlet distributions per corpus. Each pair draws a latent component $z_i\in\{1,2\}$ once with probabilities $\pi_s=(w_s,1-w_s)$, then draws $p_i\mid s,z_i\sim\Dir(\alpha_{s z_i})$.
@@ -141,6 +137,7 @@ p(\theta\mid c)=\frac{p(\theta)P(c\mid\theta)}{P(c)}
 Since $P(c)$ is constant in $\theta$, we can omit it when sampling from Eq.~\eqref{eq:population} with PyMC's No-U-Turn Sampler \cite{nuts}. We sample six baseline or 14 mixture parameters across both corpora.
 
 \subsection{Posterior prediction for a new sentence pair}
+\label{sec:prediction}
 Equation~\eqref{eq:predict} predicts the next vote when $\alpha$ is known. Training leaves us with uncertainty about $\alpha$, even for the single Dirichlet. To carry this uncertainty into our prediction, we use $L$ draws $\theta^{(1)},\ldots,\theta^{(L)}$ from the population posterior in Eq.~\eqref{eq:population}. For a new pair in corpus $s$, draw $\ell$ gives one vector $\alpha_s^{(\ell)}$ under the baseline. Under the mixture it gives two vectors $\alpha_{sz}^{(\ell)}$ and their weights $\pi_{sz}^{(\ell)}$.
 
 \paragraph{Updating the weights.}
@@ -152,174 +149,163 @@ r_{\ell z}(y)=
 \label{eq:weights}
 \end{equation}
 \paragraph{Combining the predictions.}
-The same votes also change what each component predicts. They update its pseudocounts to $\beta_{\ell z}=\alpha^{(\ell)}_{sz}+y$, with total $B_{\ell z}=\sum_k\beta_{\ell z,k}$. By Eq.~\eqref{eq:predict}, this gives label $k$ probability $\beta_{\ell z,k}/B_{\ell z}$. Averaging these probabilities with the weights in Eq.~\eqref{eq:weights} gives our forecast for \ref{rq:prediction},
+The same votes also change what each component predicts. They update its pseudocounts to $\beta_{\ell z}=\alpha^{(\ell)}_{sz}+y$, with total $B_{\ell z}=\sum_k\beta_{\ell z,k}$. By Eq.~\eqref{eq:predict}, this gives label $k$ probability $\beta_{\ell z,k}/B_{\ell z}$. Averaging these probabilities with the weights in Eq.~\eqref{eq:weights} gives the probability that the next reader chooses label $k$,
 \begin{equation}
 q_k(y)=\sum_{\ell,z}r_{\ell z}(y)\frac{\beta_{\ell z,k}}{B_{\ell z}}.
 \label{eq:mixture}
 \end{equation}
 For the single Dirichlet, we set $\pi_{s1}=1$ and sum only over draws. The votes still reweight those draws because different values of $\alpha_s$ assign different probabilities to $y$. In both models, each pair updates its own copy of the fitted prior, so observing a vote leaves all other pairs' forecasts unchanged.
 
-\paragraph{Empirical comparison.}
-To test whether two components miss finer patterns of disagreement, we also use one component $\Dir(c_i+\tfrac12\mathbf 1)$ per training pair. Components start with equal weight within each corpus, and the half count keeps every label possible. We treat this comparison as exploratory because we added it after examining validation results.
-
-\section{Adaptive allocation of annotations}
-Equation~\eqref{eq:mixture} predicts one reader's judgment. For \ref{rq:allocation}, we need to estimate how much observing that judgment would improve our prediction for another reader of the same pair. We rank pairs by this expected reduction in log loss.
-
-If we knew $p$, our expected log loss would be the entropy $H(p)=-\sum_b p_b\log_2 p_b$. Forecasting $q$ adds the Kullback--Leibler (KL) divergence $\sum_{b:p_b>0}p_b\log_2(p_b/q_b)$. By $-\ln t\ge 1-t$ with $t=q_b/p_b$, this extra loss is nonnegative and vanishes only for $q=p$ \cite{scoring}.
-
-\paragraph{Predicting two judgments.}
-Let $X$ be the requested vote and $V$ a distinct future vote on the same pair. Given $p_i$, the probability of labels $a$ then $b$ is $p_{ia}p_{ib}$. Averaging over $p_i$ requires a second moment. Multiplying a Dirichlet density by $p_a p_b$ adds one count for each label, twice for the same label. Applying the gamma recurrence twice gives $\alpha_a(\alpha_b+\delta_{ab})/[A(A+1)]$, where $\delta_{ab}$ is one if $a=b$ and zero otherwise. Averaging with the weights in Eq.~\eqref{eq:weights} gives
-\begin{equation}
-\begin{aligned}
-J_{ab}&=P(X=a,V=b\mid y)=\E[p_{ia}p_{ib}\mid y]\\
-&=\sum_{\ell,z}r_{\ell z}(y)
-\frac{\beta_{\ell z,a}(\beta_{\ell z,b}+\delta_{ab})}
-{B_{\ell z}(B_{\ell z}+1)}.
-\end{aligned}
-\label{eq:joint}
-\end{equation}
-Row $a$ sums to $q_a(y)$ since $\sum_b p_{ib}=1$. Conditional probability therefore gives $q_b(y+e_a)=J_{ab}/q_a(y)$. Subtracting the new loss from the old and averaging over both judgments yields
-\begin{equation}
-\begin{aligned}
-U(y)&=\sum_{a,b}J_{ab}\log_2\frac{q_b(y+e_a)}{q_b(y)}\\
-&=\sum_{a,b}J_{ab}\log_2\frac{J_{ab}}{q_a(y)q_b(y)}.
-\end{aligned}
-\label{eq:gain}
-\end{equation}
-This is mutual information at history $y$, the KL divergence between the joint distribution and the product of its marginals. Under the model $U$ is nonnegative. If $p_i$ were known, $J_{ab}=q_aq_b$ and $U=0$ even for a uniform response distribution. Thus high disagreement alone need not justify another annotation.
-
-For $N$ equally weighted pairs, a new judgment changes one forecast and reduces expected mean loss by $U/N$. We choose the eligible pair with largest $U$, observe its next judgment, update its counts and repeat. This greedy policy maximizes the one-step gain \cite{epig}. It need not optimize the entire budget, and gains measured on human judgments can have either sign.
-
 \section{Experimental protocol}
-Since 455 of 2,627 premises recur, we split by premise within corpus (seed 42) into 1,863 training, 631 validation and 619 test pairs.
-\paragraph{Inference checks.}
-We ran four chains per fit with 1,000 warmup and 1,000 retained draws each (seed 47, target acceptance 0.95 for the baseline and 0.93 for the mixture). Neither fit produced a divergence, which would signal numerical problems along a sampling trajectory. The rank statistic $\widehat R$ compares between-chain and within-chain variation and should approach one. Its maximum was 1.0026 and 1.0039, respectively. To check the allocation decision directly, we ranked voting histories by predicted gain separately for each chain. The lowest correlation between two chains' rankings was 0.9964 across the two corpora and depths 1, 4 and 9.
+We test whether modeling two patterns of disagreement improves prediction over a single Dirichlet prior. We give both models the same five votes on each new pair and score their predictions from Eq.~\eqref{eq:mixture} against the same withheld judgments.
 
-To check whether the procedure recovers the joint probabilities that drive allocation, we simulated one training set from known mixture parameters and refit the model. For each four-vote history we computed the total variation distance between true and fitted two-vote distributions, $\tfrac12\sum_{a,b}|J_{ab}^{\rm true}-J_{ab}^{\rm fit}|$. The factor of one half counts probability moved from one outcome to another once. Averaging by the true probability of each history gave distances of 0.01175 and 0.00803 in the two populations.
+\subsection{Dataset splits}
+Of the 2,627 distinct premises in our two corpora, 455 appear with multiple hypotheses. Splitting pairs independently could put judgments about the same premise in both training and test data.
 
-\paragraph{Budget and scoring.}
-In each replay we permute the 100 judgments per evaluation pair, withhold 80 for scoring and make 20 available in order. Every policy sees one vote per pair and requests $4N$ more at the primary budget. This spends 3,155 votes on validation and 3,095 on test. Policies share vote streams and tie priorities. For the reserved test we reused the exact training posterior draws and kept the evaluation settings fixed. With $h_{ik}$ hidden votes for label $k$, the mean loss is
+We therefore split each corpus by premise, randomly assigning approximately 60\% of its distinct premises to training, 20\% to validation and 20\% to test (seed 42). This gave 1,863 training pairs, 631 validation pairs and 619 test pairs.
+
+We used all 100 judgments per training pair to learn the priors. We kept these priors fixed when evaluating predictions on the validation and reserved test sets.
+
+\subsection{Bayesian inference and diagnostics}
+For the single Dirichlet and the mixture, we sampled from Eq.~\eqref{eq:population} using PyMC's No-U-Turn Sampler. We ran four chains per model (seed 47), each with 1,000 warmup iterations and 1,000 retained draws. We set the target acceptance probability to 0.95 for the single Dirichlet and 0.93 for the mixture. Pooling the chains gave $L=4{,}000$ draws per model for the predictions in Eq.~\eqref{eq:mixture}.
+
+Before pooling, we checked how closely the chains agreed. The rank-normalized statistic $\widehat R$ compares variation between chains with variation within chains. Values close to one indicate agreement. The largest $\widehat R$ was 1.0026 for the single Dirichlet and 1.0039 for the mixture. We also checked for divergent transitions, which can signal numerical difficulties during sampling. Neither fit produced any.
+
+Successive draws within a chain can be correlated. We therefore also examined the bulk effective sample size, which estimates how many independent draws would give comparable precision in the central part of the posterior. The smallest values across parameters were 2,735 for the single Dirichlet and 1,877 for the mixture.
+
+\subsection{Predictive evaluation}
+We matched the original panel size of five without reusing the votes that determined inclusion in ChaosNLI. For each validation and test pair, we randomly permuted the 100 new judgments and reserved the last 80 for scoring. This allowed us to reveal up to 20 votes while keeping the scoring set fixed. Here we revealed the first five and left the other 15 unused.
+
+For pair $i$, let $y_i$ be the counts of the five revealed votes and $q_{ik}(y_i)$ the predicted probability of label $k$. We kept this prediction fixed while scoring all 80 withheld judgments. If $h_{ik}$ readers in the withheld panel chose $k$, their combined log loss is $-h_{ik}\log_2 q_{ik}(y_i)$. Summing over labels and averaging over all 80 judgments on each of the $N$ pairs gives the mean loss in bits per judgment,
 \begin{equation}
-\mathcal L=-\frac{1}{80N}\sum_i\sum_k h_{ik}\log_2 q_{ik}(y_i).
+\mathcal L=-\frac{1}{80N}\sum_{i=1}^N\sum_k h_{ik}\log_2 q_{ik}(y_i).
 \label{eq:loss}
 \end{equation}
-Equation~\eqref{eq:loss} weights pairs equally regardless of spending. We compare predictors at five votes each. Our primary allocation comparison fixes the mixture predictor and varies how the same budget is spent.
+Each pair contributes equally to Eq.~\eqref{eq:loss}. We compare predictors by their mean log loss, with lower values indicating better predictions.
 
-\paragraph{Uncertainty.}
-We average paired loss differences over 100 permutations (seeds 1000--1099). The Monte Carlo standard error is the sample standard deviation of the paired differences divided by $\sqrt{100}$ \cite{morris}. It measures variation due to the random reveal order.
+\paragraph{Exploratory comparison.}
+After examining the validation results, we added an empirical prior to assess whether two components miss finer patterns of disagreement. Within each corpus, we gave each training pair $i$ an equally weighted component $\Dir(c_i+\tfrac12\mathbf 1)$. The half count keeps every label possible. We used the same five votes to update the component weights and predictions as in Section~\ref{sec:prediction} and compared the resulting log loss with that of the two-component mixture.
 
-To assess sensitivity to the mix of pairs, we resample premises with replacement within each corpus 1,000 times, retaining each premise's hypotheses and replay streams. Because pairs compete for votes, we rerun allocation at five votes per pair on average in each resampled pool. The 2.5th and 97.5th percentiles of the replay averages give the bootstrap interval.
+\subsection{Uncertainty in the comparison}
+Table~\ref{tab:performance} reports each model's mean loss over 100 random vote partitions (seeds 1000--1099). To assess the mixture's advantage, we paired the models on each partition and subtracted the mixture's pooled loss from the single Dirichlet's. The standard deviation of these paired reductions divided by $\sqrt{100}$ gives the Monte Carlo standard error (MCSE) of their mean \cite{morris}.
+
+We bootstrapped validation and test separately. Within each corpus we resampled premises with replacement, keeping each premise's hypotheses together. For each of 1,000 samples per split (seed 29), we averaged the paired reduction over all 100 partitions. The 2.5th and 97.5th percentiles give a 95\% interval for the reduction in pooled loss. We used the same procedure to compare the empirical prior with the mixture.
 
 \section{Results}
-\begin{table}[t]
-\caption{Validation log loss in bits per withheld judgment. The first two rows compare predictors at five votes each. The last two compare adaptive and equal allocation using the indicated predictor for both policies. Negative differences favor the first condition. Limits are 95\% premise bootstrap percentiles.}
-\label{tab:validation}
-\centering\scriptsize
-\setlength{\tabcolsep}{2.5pt}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-Comparison & Loss & $\Delta$ & Low & High\\
-\midrule
-Mixture vs. single & 1.090722 & $-.01233$ & $-.01557$ & $-.00933$\\
-Empirical vs. mixture & 1.086057 & $-.00466$ & $-.00689$ & $-.00219$\\
-\midrule
-Mixture policy vs. equal & 1.089811 & $-.00091$ & $-.00309$ & $+.00135$\\
-Empirical policy vs. equal & 1.083913 & $-.00214$ & $-.00409$ & $-.00029$\\
-\bottomrule
-\end{tabular}
-\par\smallskip
-\footnotesize Loss refers to the first condition. Differences use unrounded scores. Comparisons involving the empirical prior are exploratory.
-\end{table}
-
-\subsection{Prediction and allocation on validation}
-The two SNLI components have posterior mean response profiles $(.387,.483,.130)$ and $(.074,.484,.442)$ in E, N, C order. Both favor neutral, yet they differ markedly in how often readers choose the other labels. The corresponding MNLI profiles are $(.626,.310,.064)$ and $(.146,.488,.366)$.
-
-With five judgments per pair, the mixture reduced validation log loss from 1.103053 to 1.090722 bits per judgment (Table~\ref{tab:validation}). The difference of $-0.01233$ bits amounts to a 1.12\% reduction, and the entire bootstrap interval favors the mixture. The empirical prior reduced loss by a further 0.00466 bits. This exploratory result suggests that the training panels contain predictive information beyond the two broad patterns captured by the mixture.
-
-Using the mixture to allocate judgments as well as predict them reduced loss to 1.089811 bits. This additional gain was 0.08\%. The policy outperformed equal allocation in 57 of 100 replays, and the bootstrap interval for the difference ranged from $-0.00309$ to $+0.00135$ bits. The data are compatible with a small benefit or a small cost.
-
-\paragraph{Allocation across corpora.}
-The small pooled difference obscures two larger changes. The policy assigned 5.75 judgments per SNLI pair on average. Loss fell by 0.01565 bits on SNLI and rose by 0.01315 bits on MNLI. Giving each corpus a separate budget of five votes per pair on average slightly improved both corpus scores and gave a similar pooled change ($-0.000884$ bits).
-
-\paragraph{Alternative policies.}
-With the mixture predictor fixed, selecting the most uncertain next vote by maximizing $H(q)$ increased loss to 1.144019 bits. Using the single Dirichlet to allocate votes gave 1.089154 bits. Its difference from the mixture policy was $-0.00066$ bits with a paired interval of $[-0.00297,+0.00166]$. The stronger predictor had no clear advantage in allocating judgments.
-
-\subsection{Held-out test}
-\begin{table}[t]
-\caption{Held-out test at five votes per pair on average. Entries are paired loss differences and 95\% premise bootstrap bounds in bits per judgment. Negative differences favor the first condition.}
-\label{tab:test}
-\centering\small
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}lrrr@{}}
-\toprule
-Comparison & $\Delta$ & Low & High\\
-\midrule
-Mixture vs. single predictor & $-.01457$ & $-.01771$ & $-.01109$\\
-Mixture policy vs. equal & $-.00285$ & $-.00522$ & $-.00052$\\
-Corpus quotas vs. equal & $-.00295$ & $-.00491$ & $-.00083$\\
-Empirical policy vs. equal & $-.00460$ & $-.00632$ & $-.00290$\\
-\bottomrule
-\end{tabular}
-\par\smallskip
-\footnotesize The first row fixes the number of votes per pair. The policy rows use the mixture predictor throughout. The empirical policy is exploratory.
-\end{table}
-
-At five votes each, the mixture reduced loss from 1.112885 to 1.098310 bits per judgment, a 1.31\% improvement. Holding the mixture predictor fixed, shared-budget adaptive allocation reduced loss to 1.095460 bits, a smaller 0.26\% improvement. The paired replay MCSE was 0.000395 bits, and the premise bootstrap interval lay below zero (Table~\ref{tab:test}). The policy improved the score in 76 of 100 replays.
-
-The shared policy spent 5.77 votes per SNLI pair on average. Relative to equal allocation, loss fell by 0.01536 bits on SNLI and rose by 0.00914 on MNLI. With separate budgets, loss fell by 0.00078 bits on SNLI and 0.00503 on MNLI. The validation-motivated empirical rule had the lowest pooled loss among the compared policies under the same mixture predictor. Its comparison remains secondary.
-
-\subsection{Predicted and observed gains from a fifth vote}
-Allocation requires ranking pairs by the benefit of another judgment. To check Eq.~\eqref{eq:gain} directly, we consider every four-vote history $y$ in each validation panel. Its probability under uniform sampling without replacement is
-\[
-\omega_i(y)=\frac{\prod_k\binom{c_{ik}}{y_k}}{\binom{100}{4}}.
-\]
-Here $\binom{m}{j}$ counts ways to choose $j$ of $m$ positions. The numerator counts choices yielding $y$. For a possible history, $t_i=c_i-y$ gives the remaining counts and $R=96$ their sum. Drawing $a$ has probability $t_{ia}/R$ and leaves $t_{ib}-\delta_{ab}$ votes for $b$ among $R-1$ positions. The average gain over ordered pairs of distinct remaining votes is therefore
-\[
-g_i(y)=\sum_{a,b}\frac{t_{ia}(t_{ib}-\delta_{ab})}{R(R-1)}
-\log_2\frac{q_b(y+e_a)}{q_b(y)}.
-\]
-The minus sign reflects depletion of a fixed panel. The plus sign in Eq.~\eqref{eq:joint} reflects learning about $p_i$. Starting with equally likely pairs, Bayes' rule weights each by its chance of producing $y$. We compare $U(y)$ with $\sum_i\omega_i(y)g_i(y)/\sum_i\omega_i(y)$ over eligible panels within each corpus. Only the evaluator sees full panels.
+\subsection{Learned patterns of disagreement}
+The mixture constrains the ordering of entailment and contradiction within each component. The data determine how far apart they are and how often readers choose neutral. To summarize what the model learned, we computed the mean response probabilities in Eq.~\eqref{eq:mean} for each posterior draw and averaged them over the 4,000 draws (Figure~\ref{fig:profiles}).
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=.97\linewidth]{fifth-vote.pdf}
-\caption{Predicted and observed gains from a fifth vote. Each circle represents one four-vote pattern in E, N, C order. Area tracks its frequency. The dashed line marks exact agreement. Gains are in millibits per future vote (1,000 millibits equal one bit).}
-\label{fig:fifth-vote}
+\begin{tikzpicture}[x=.068\columnwidth,y=1em,font=\small]
+\definecolor{entail}{HTML}{245779}
+\definecolor{neutral}{HTML}{DEE6EC}
+\definecolor{contra}{HTML}{A64021}
+\foreach \position/\shade/\name in {0/entail/Entailment,4.65/neutral/Neutral,8.45/contra/Contradiction}{
+  \fill[\shade] (\position,0) rectangle ++(.52,.75);
+  \node[anchor=west] at (\position+.54,.37) {\name};
+}
+% Posterior averages of alpha_k / A, in E, N, C order.
+\foreach \row/\name/\e/\n/\c in {
+  2.6/Single/27.6/51.9/20.5,4.0/Component 1/38.7/48.3/13.0,5.4/Component 2/7.4/48.4/44.2,
+  8.6/Single/34.4/44.7/20.9,10.0/Component 1/62.6/31.0/6.4,11.4/Component 2/14.6/48.8/36.6}{
+  \node[anchor=east] at (3.75,-\row) {\name};
+  \foreach \start/\share/\shade/\ink in {0/\e/entail/white,\e/\n/neutral/black,{\e+\n}/\c/contra/white}{
+    \fill[\shade] ({3.8+.108*(\start)},-\row-.61) rectangle ++({.108*\share},1.22);
+    \node[text=\ink,inner sep=0pt,font=\footnotesize] at ({3.8+.108*((\start)+.5*\share)},-\row) {\share};
+  }
+}
+\node[anchor=west,font=\small\bfseries] at (0,-1.15) {SNLI};
+\node[anchor=west,font=\small\bfseries] at (0,-7.15) {MNLI};
+\end{tikzpicture}
+\caption{Posterior mean response probabilities (\%) for the single Dirichlet and each mixture component, before observing any votes on a new pair. Each bar represents one distribution over labels.}
+\label{fig:profiles}
 \end{figure}
 
-Weighting histories by frequency, predicted and observed mean gains were close (SNLI 0.0277 vs.\ 0.0272 bits, MNLI 0.0200 vs.\ 0.0205 bits). Yet in MNLI the model preferred four neutral responses to three neutral and one entailment response (0.0418 vs.\ 0.0312 bits). The panel estimates reversed the order (0.0245 vs.\ 0.0302 bits, Figure~\ref{fig:fifth-vote}). This comparison is descriptive. Rare histories can be noisy and a sequential policy can reach different histories.
+In SNLI, both components assign about 48\% probability to neutral. They differ mainly in the probability of entailment, 38.7\% in the first component and just 7.4\% in the second. Before seeing any votes, the model gives the first component more than twice the weight of the second (71.6\% versus 28.4\%).
 
-\subsection{Sensitivity to the population model}
-We simulated 1,000 training-sized datasets per corpus, independently drawing each pair from the fitted population and generating 100 votes. Using the thresholds of \citet{jiang}, we compared the frequency of three-way splits.
+In MNLI, the components have similar weights (52.9\% and 47.1\%). Entailment leads in the first and neutral in the second. The components also differ in how strongly they pull predictions toward their means. After five votes, the prior mean receives 67\% of the weight in the first component's forecast and 46\% in the second, averaging $A/(A+5)$ from Eq.~\eqref{eq:predict} over the training posterior.
 
-The mixture overproduced three-way splits in both corpora. In SNLI, 6.8\% of high-disagreement panels showed this pattern, against a simulated median of 18.5\% (central 95\%, 13.7--23.5\%). In MNLI the figures were 13.3\% and 20.5\% (16.7--25.0\%). The empirical prior came closer (7.6\% and 14.2\%), as expected since the training panels define it.
-
-To test sensitivity to the assumed population \cite{callahan}, we simulated 100 pools per prior with the validation corpus sizes. For each pair we sampled a component, drew $p_i$ and generated 20 available votes. Given the observed history, let $q^G$ be the generator's next-vote probabilities. We averaged the mixture predictor's loss over that vote as $-\sum_k q^G_k\log_2 q_k$.
-
+\subsection{Predictive performance}
+\label{sec:performance}
 \begin{table}[t]
-\caption{Policy loss minus equal allocation in bits per vote at five votes on average, with the same mixture predictor. Parentheses give paired Monte Carlo standard errors.}
-\label{tab:simulation}
-\centering\small
-\begin{tabular}{@{}lrr@{}}
+\caption{Mean log loss in bits per withheld judgment after five votes per pair. Bold marks the lower loss in each row. Pooled scores weight each pair equally.}
+\label{tab:performance}
+\centering
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
 \toprule
-Vote source & Mixture & Empirical\\
+Corpus & Single Dirichlet & Mixture\\
 \midrule
-Mixture simulation & $-.005888$ & $-.004277$\\
-& (.000327) & (.000302)\\
-Empirical simulation & $-.002961$ & $-.004536$\\
-& (.000328) & (.000285)\\
-Human validation panels & $-.000911$ & $-.002355$\\
+\multicolumn{3}{@{}l}{\textit{Validation (631 pairs)}}\\
+SNLI   & 0.94601 & \textbf{0.94009}\\
+MNLI   & 1.25281 & \textbf{1.23436}\\
+Pooled & 1.10305 & \textbf{1.09072}\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Held-out test (619 pairs)}}\\
+SNLI   & 0.99285 & \textbf{0.98505}\\
+MNLI   & 1.22798 & \textbf{1.20691}\\
+Pooled & 1.11288 & \textbf{1.09831}\\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table}
-Switching from the mixture to the empirical generator roughly halved the mixture policy's gain and reversed the ordering of the policies (Table~\ref{tab:simulation}). Both simulations overstated the mixture policy's gain on the human validation panels. Table~\ref{tab:simulation} holds the mixture predictor fixed throughout, whereas the last row of Table~\ref{tab:validation} uses the empirical predictor.
 
-\section{Discussion}
-On the held-out test set, changing the predictor reduced loss by about five times as much as reallocating votes. The two tasks demand different information. Models can agree on the next-vote probabilities $q$ yet imply different dependencies between judgments through $J$. The validation analysis shows how accurate average gains can conceal ranking errors. Whether excess three-way disagreement explains the small policy gain remains open.
+With five votes per pair, the mixture achieved lower log loss than the single Dirichlet in both corpora (Table~\ref{tab:performance}). Pooled loss fell from 1.10305 to 1.09072 bits per judgment on validation (1.12\%) and from 1.11288 to 1.09831 on the held-out test set (1.31\%). On both splits the improvement was larger on MNLI than on SNLI.
 
-Our findings concern ChaosNLI pairs selected for disagreement with dense training panels available. Resampling premises preserves dependence among hypotheses that share a premise. It cannot capture dependence from repeat readers across premises or uncertainty from refitting the model. The intervals condition on the observed panels and fitted models. The empirical prior was selected after examining validation results, and its test comparisons are secondary among multiple policies.
+The mixture's reduction in pooled loss was statistically significant on both splits. In each case, the paired 95\% bootstrap interval for the reduction lay entirely above zero.
 
-Adaptive allocation produced a small pooled gain on the held-out pairs. Separate corpus budgets retained that gain while improving both corpus scores, which matters when performance on each corpus is an objective.
+\paragraph{Exploratory empirical prior.}
+The empirical prior, introduced after inspecting validation results, achieved the lowest loss in both corpora. Its pooled loss was 1.08606 bits per judgment on validation and 1.09393 on test. Both bootstrap intervals also favored the empirical prior over the mixture.
+
+\subsection{Predictive check of three-way disagreement}
+A lower average loss can coexist with systematic errors on particular kinds of pairs. The mixture was motivated by two common ways in which readers split between labels. We therefore checked how often it generates panels in which all three labels attract substantial support.
+
+Following the thresholds in Section~\ref{sec:patterns}, we considered panels in which the leading label received fewer than 60 of 100 votes. Among these panels, we measured the fraction in which every label received at least 20 votes. For each model and corpus, we simulated 1,000 datasets of the same size as the training set for that corpus. For every pair we independently drew response probabilities from the fitted prior and generated 100 votes. We then compared the simulated fractions with the fraction in the training data (Figure~\ref{fig:panels}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=.019\columnwidth,y=1em,font=\small]
+\definecolor{checkblue}{HTML}{245779}
+\definecolor{observed}{HTML}{A64021}
+\foreach \tick in {0,10,20,30}{
+  \draw[black!15] (\tick,0) -- (\tick,10.2);
+  \node[anchor=north] at (\tick,0) {\tick\%};
+}
+\foreach \base/\name/\obs in {5.5/SNLI/6.8,0/MNLI/13.3}{
+  \node[anchor=west,font=\small\bfseries] at (-16,\base+4.55) {\name};
+  \draw[observed,very thick,dashed] (\obs,\base+.1) -- (\obs,\base+3.85);
+  \node[anchor=west,text=observed] at (\obs,\base+4.55) {Observed \obs\%};
+}
+% Simulated 2.5th, 50th and 97.5th percentiles, in percent.
+\foreach \row/\name/\lo/\med/\hi in {
+  8.8/Single Dirichlet/15.45/20.43/25.55,7.5/Mixture/13.74/18.50/23.45,6.2/Empirical prior/3.98/7.57/11.86,
+  3.3/Single Dirichlet/23.75/28.10/32.91,2.0/Mixture/16.67/20.46/25.00,.7/Empirical prior/10.70/14.25/17.68}{
+  \node[anchor=east] at (0,\row) {\name};
+  \draw[checkblue,thick] (\lo,\row) -- (\hi,\row);
+  \fill[checkblue] (\med,\row) circle (2.2pt);
+}
+\end{tikzpicture}
+\caption{Share of high-disagreement panels with a three-way split. Dashed lines show observed training shares. Dots and bars show medians and central 95\% ranges across 1,000 simulated datasets per model and corpus.}
+\label{fig:panels}
+\end{figure}
+
+On SNLI, 6.8\% of the high-disagreement training panels had a three-way split. The single Dirichlet generated a median of 20.4\% and the mixture 18.5\%. On MNLI the mixture brought the median down from 28.1\% to 20.5\%, still well above the observed 13.3\%. In both corpora the observed share fell below the central 95\% of simulations from either model.
+
+The empirical prior came closer, with medians of 7.6\% on SNLI and 14.2\% on MNLI. This agreement is unsurprising because the same training panels define its components.
+
+\section{Discussion and conclusion}
+Given five votes on a new sentence pair, the two-component mixture predicted another reader's judgment with a mean test loss of 1.098 bits. The improvement over a single Dirichlet was modest (1.31\%) and appeared in both corpora. Since both models saw exactly the same votes, the gain came from how they used the patterns learned from other pairs.
+
+The fitted SNLI components illustrate what a majority label can obscure. Neutral is the most probable response in both components (Figure~\ref{fig:profiles}). What distinguishes them is whether the remaining probability falls mostly on entailment or contradiction. The mixture lets those other votes influence how much weight each pattern receives when predicting the next response.
+
+\paragraph{Limits of the comparison.}
+The exploratory empirical prior reduced test loss by a further 0.40\%. This suggests that summarizing the training panels with two components leaves some predictive information unused. The comparison cannot tell us how much of the gain comes from the number of components alone, since the empirical prior also sets their concentrations and initial weights differently.
+
+ChaosNLI selected pairs on which the original readers disagreed. We also had 100 judgments per training pair. The results therefore leave open how well the same approach would work on a representative sample of NLI pairs or with fewer training judgments. At prediction time, two pairs from the same corpus with identical vote counts receive identical forecasts, even when different features of the text led readers to disagree. The bootstrap intervals condition on the fitted models and cannot account for readers who may have annotated multiple premises.
+
+The mixture generated too many three-way splits (Figure~\ref{fig:panels}). One way to investigate the consequences for prediction would be to focus on pairs where only two labels appear in the first five votes. Comparing the probability assigned to the missing label with its frequency among withheld judgments would reveal whether the model systematically overestimates how often another reader will choose it.
+
+For the ChaosNLI pairs we studied, allowing the five votes to shift the prediction toward either of two patterns of disagreement gave a modest but consistent improvement over using a single Dirichlet prior per corpus.
 
 \bibliographystyle{icml2025}
 \bibliography{references}
