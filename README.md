@@ -30,7 +30,7 @@ Each run writes `record.md`, `config.json`, `run.log` and `artifacts/`. Scores a
 
 | Report | Output |
 |---|---|
-| Section 4, inference checks | Validation log, `artifacts/chain_stability.csv` and `artifacts/recovery/recovery.csv` |
+| Section 5, inference checks | `artifacts/chain_stability.csv` and `artifacts/recovery/recovery.csv` in the validation run, plus its log |
 | Tables 1 and 2 | Validation and test `summary/differences.csv` and `summary/policies.csv`, plus the printed loss summaries |
-| Figure 1 and Section 5.3 | Validation `artifacts/calibration.csv` and the printed fifth-vote means |
-| Section 5.4 and Table 3 | Validation `artifacts/panel_checks.csv`, `artifacts/generators.csv` and the printed simulation summary |
+| Figure 1 and Section 6.3 | Validation `artifacts/calibration.csv` and the printed fifth-vote means |
+| Section 6.4 and Table 3 | Validation `artifacts/panel_checks.csv`, `artifacts/generators.csv` and the printed simulation summary |

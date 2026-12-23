@@ -6,7 +6,10 @@
 \newcommand{\E}{\mathbb{E}}
 \newcommand{\Dir}{\mathrm{Dir}}
 \newcommand{\cat}{\mathrm{Categorical}}
-\newcommand{\Mult}{\mathrm{Multinomial}}
+\newcommand{\DirMult}{\operatorname{DirMult}}
+\newcounter{rq}
+\renewcommand{\therq}{RQ\arabic{rq}}
+\newcommand{\researchquestion}[2]{\par\noindent\refstepcounter{rq}\label{rq:#1}\textbf{\therq\ --- #2.}}
 \newcommand{\captext}[1]{\par{\small #1\par}}
 \newcommand{\refentry}[3]{\par\hangindent=1.5em\hangafter=1 #1. \href{#2}{#3}\par}
 \raggedbottom
@@ -15,11 +18,15 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-Which sentence pairs benefit most from another annotation? We study this question by predicting a new reader's judgment from a small panel in ChaosNLI. A Bayesian mixture of Dirichlet distributions captures recurring patterns of disagreement. We use the joint prediction of two future judgments to decide which pair to annotate next. On 619 held-out pairs with five judgments each, the mixture reduced log loss by 1.31\% relative to a single Dirichlet per corpus. Reallocating the same budget with the mixture reduced pooled loss by a further 0.26\% ($-0.00285$ bits per judgment, 95\% premise bootstrap interval $[-0.00522,-0.00052]$). The shared policy improved SNLI scores and worsened MNLI scores. Separate corpus budgets gave similar pooled gains and reduced loss on both corpora.
+We use a few votes per sentence pair in ChaosNLI to predict another reader's judgment and decide which pair to annotate next. A Bayesian mixture of Dirichlet distributions captures recurring patterns of disagreement. We estimate the benefit of another annotation by jointly predicting two future judgments. On 619 held-out pairs with five judgments each, the mixture reduced log loss by 1.31\% relative to a single Dirichlet per corpus. Reallocating the same budget with the mixture reduced pooled loss by a further 0.26\% ($-0.00285$ bits per judgment, 95\% premise bootstrap interval $[-0.00522,-0.00052]$). The shared policy improved SNLI scores and worsened MNLI scores. Separate corpus budgets gave similar pooled gains and reduced loss on both corpora.
 \end{abstract}
 
 \section{Introduction}
-In natural language inference (NLI), readers judge whether a premise entails a hypothesis (E), leaves it open (neutral, N), or contradicts it (C). Readers can disagree even in large panels \cite{nie,jiang}. For a researcher interested in the distribution of judgments, a small panel poses two questions. How accurately can we predict another reader's response? Given a fixed budget, which pairs should receive more judgments?
+In natural language inference (NLI), readers judge whether a premise entails a hypothesis (E), leaves it open (neutral, N), or contradicts it (C). Readers can disagree even in large panels \cite{nie,jiang}. We ask two questions.
+
+\researchquestion{prediction}{Prediction} How accurately can we predict another reader's response from a few votes on the same pair?
+
+\researchquestion{allocation}{Allocation} With a fixed budget, can we improve predictions by using the votes observed so far to decide which pair to annotate next?
 
 The distinction matters because persistent disagreement need not indicate uncertainty about the distribution of responses. If we already know how a population of readers divides between two labels, another judgment will tell us little even when the next response is hard to predict.
 
@@ -28,132 +35,149 @@ These questions depend on different features of a Bayesian model. A forecast use
 \paragraph{Related work.}
 \citet{nie} compared NLI models on majority-label accuracy and agreement with human response distributions. \citet{gruber} varied the numbers of pairs and annotations to study the stability of inferred class boundaries on ChaosSNLI. We fix the set of pairs and model a continuous response distribution for each. Our aim differs from allocating judgments to identify a correct class \cite{chen}. We adapt the predictive information gain of \citet{epig} to forecast a new judgment on the same pair.
 
-\section{Modeling variation in judgments}
-\subsection{Data and observation model}
-The ChaosNLI authors selected 1,514 SNLI and 1,599 matched MNLI pairs whose majority label received exactly three of the five original votes, then collected 100 new judgments per pair \cite{nie}. We use those 100 judgments. Of 2,627 distinct premises, 455 recur with different hypotheses. To keep related pairs together, we split by premise within corpus (seed 42), giving 1,863 training, 631 validation and 619 test pairs. We fit the models on all 100 votes per training pair. At evaluation the predictor sees only the corpus and the few votes revealed for each pair.
+\section{Modeling human disagreement in NLI}
+We use a few votes per pair to predict the distribution of labels among other readers.
 
-Index the labels by $k\in\{E,N,C\}$, for entailment, neutral, and contradiction. We model each pair $i$ with a latent response probability vector $p_i=(p_{iE},p_{iN},p_{iC})$. We infer $p_i$ from the observed votes, which are independent categorical draws given $p_i$. Write $c_i$ for the count vector of all 100 judgments and $y=(y_E,y_N,y_C)$ for the counts of $n=\sum_k y_k$ revealed votes.
+\subsection{The ChaosNLI dataset}
+\href{https://aclanthology.org/D15-1075/}{SNLI} uses image captions as premises. \href{https://aclanthology.org/N18-1101/}{MNLI} spans multiple genres. \citet{nie} selected 1,514 SNLI and 1,599 matched MNLI pairs whose majority label received exactly three of five original votes. They collected 100 new judgments per pair. We use all 100 in training. At evaluation, the predictor sees only the corpus and revealed votes, never the text.
 
-To count the sequences with tally $y$, choose $y_E$ of the $n$ vote positions for entailment, then $y_N$ of the remaining positions for neutral. The remaining positions go to contradiction. Each choice gives one sequence with probability $\prod_k p_{ik}^{y_k}$. Multiplying by the number of choices gives the multinomial likelihood
-\[
+\subsection{Modeling human judgments}
+\label{sec:observations}
+Since we want to predict one reader's response, we first model a single vote. Let $V_{ij}$ be the label chosen by the $j$th reader of pair $i$. Given the pair's unknown label probabilities $p_i=(p_{iE},p_{iN},p_{iC})$, we model the votes as independent draws from $\cat(p_i)$.
+
+We summarize the $n$ revealed votes by their counts $y=(y_E,y_N,y_C)$. Each ordering has probability $\prod_k p_{ik}^{y_k}$. Choosing positions for entailment, then neutral, leaves the rest for contradiction. Counting these orderings gives the multinomial likelihood
+\begin{equation}
 \begin{aligned}
 M(y)&=\binom{n}{y_E}\binom{n-y_E}{y_N},\\
 P(y\mid p_i)&=M(y)\prod_k p_{ik}^{y_k}.
 \end{aligned}
-\]
-
-\subsection{A corpus-specific Dirichlet prior}
-For each corpus $s$, the baseline uses a three-entry parameter vector $\alpha_s=(\alpha_{sE},\alpha_{sN},\alpha_{sC})$. This vector defines a Dirichlet distribution for the response probabilities of pairs in that corpus, $p_i\mid s\sim\Dir(\alpha_s)$. We learn $\alpha_s$ from the training panels. Before fitting, we assign each log entry $\ln\alpha_{sk}$ an independent standard normal prior. Exponentiating the log entries ensures that each $\alpha_{sk}$ is positive.
-
-To see how the update works, fix $\alpha_s=\alpha$ and write $p$ for one pair's response probabilities. The Dirichlet assigns relative weight $\prod_k p_k^{\alpha_k-1}$ to each $p$. The density divides this weight by $\mathcal B(\alpha)$, the total weight over the triangle of possible probability vectors \cite{dirichlet}.
-
-Bayes' rule multiplies the prior density by the likelihood of the revealed counts. Keeping the factors that depend on $p$ gives
-\[
-f(p\mid y,\alpha)\propto
-\prod_k p_k^{y_k}\prod_k p_k^{\alpha_k-1}
-=\prod_k p_k^{\alpha_k+y_k-1}.
-\]
-The posterior is $\Dir(\alpha+y)$. We call the entries of $\alpha$ pseudocounts because each observed vote adds one to the prior parameter for its label. This update within the same distribution family is called conjugacy.
-
-\paragraph{Predictive moments.}
-Given $p$, one vote has probability $p_j$ of label $j$, and two votes have probability $p_jp_k$ of labels $j$ then $k$. Averaging these quantities over $p$ gives the first and second predictive moments. Write $\E_\alpha$ for expectation under $\Dir(\alpha)$. Multiplying the density by $\prod_k p_k^{v_k}$ for $v_k\ge0$ shifts the exponents from $\alpha_k-1$ to $\alpha_k+v_k-1$. Integrating gives the ratio of the corresponding normalizers,
-\begin{equation}
-\E_\alpha\!\left[\prod_k p_k^{v_k}\right]
-=\frac{\mathcal B(\alpha+v)}{\mathcal B(\alpha)}.
-\label{eq:moment}
+\label{eq:likelihood}
 \end{equation}
-Let $A=\sum_k\alpha_k$, let $e_j$ be the unit vector for label $j$, and let $\delta_{jk}$ equal one for $j=k$ and zero otherwise. Evaluating Eq.~\eqref{eq:moment} for $v=e_j$ and $v=e_j+e_k$ gives
+
+\subsection{Prediction and annotation objectives}
+\label{sec:objectives}
+For \ref{rq:prediction}, we use the first $n$ votes to predict the next judgment $V=V_{i,n+1}$. We assign each label $k$ a probability $q_k(y)=P(V=k\mid y)$. A higher probability for the observed label $b$ lowers our log loss $-\log_2 q_b(y)$ in bits.
+
+Each extra vote leaves one fewer for another pair. For \ref{rq:allocation}, we choose where to spend each vote to minimize the final average loss across pairs.
+
+\section{Bayesian prediction of human judgments}
+Predicting from observed frequencies $y_k/n$ assigns zero probability to unseen labels. If the next reader chooses one, the loss is infinite. To keep every label possible, we learn a prior from other pairs in the same corpus.
+
+\subsection{A single Dirichlet prior per corpus}
+\label{sec:dirichlet}
+In the baseline, each pair draws its own probabilities $p$ from the same prior $p\mid s\sim\Dir(\alpha_s)$ within corpus $s$. We give each $\ln\alpha_{sk}$ an independent standard normal prior. Fixing $\alpha_s=\alpha$ for now, we average Eq.~\eqref{eq:likelihood} over $p$ to obtain
 \begin{equation}
-\E_\alpha[p_j]=\frac{\alpha_j}{A}=\mu_j,\qquad
-\E_\alpha[p_jp_k]=\frac{\alpha_j(\alpha_k+\delta_{jk})}{A(A+1)}.
-\label{eq:two}
+P(y\mid\alpha)=\int P(y\mid p)f(p\mid\alpha)\,dp.
+\label{eq:evidence}
 \end{equation}
-After observing $y$, divide the updated pseudocount for label $k$ by the updated total to predict the next vote. For $n>0$, this blends the prior mean with the observed vote frequency,
+Once we observe $y$, this probability normalizes the posterior. By Bayes' rule and the Dirichlet density \cite{dirichlet},
 \[
-\begin{aligned}
-q_k(y\mid\alpha)&=\frac{\alpha_k+y_k}{A+n}\\
-&=\frac{A}{A+n}\mu_k+\frac{n}{A+n}\frac{y_k}{n}.
-\end{aligned}
+f(p\mid y,\alpha)=\frac{P(y\mid p)f(p\mid\alpha)}{P(y\mid\alpha)}
+\propto\prod_k p_k^{\alpha_k+y_k-1}.
 \]
-Before any votes, the forecast is $\mu$. The total pseudocount $A$, called the concentration, determines how much weight the prior retains as votes accumulate. It also governs how the probabilities vary together. For $j\ne k$, subtracting $\mu_j\mu_k$ from the second moment gives $\operatorname{Cov}_\alpha(p_j,p_k)=-\mu_j\mu_k/(A+1)$, so at a fixed mean all three covariances depend on the same $A$.
+The likelihood adds $y_k$ to each prior exponent $\alpha_k-1$, so the posterior is $\Dir(\alpha+y)$. This property, conjugacy, lets us interpret $\alpha$ as pseudocounts.
+
+\paragraph{From counts to a prediction.}
+To predict the next vote $V$, we now average $p_k$ over the posterior, giving $P(V=k\mid y,\alpha)=\E[p_k\mid y,\alpha]$.
+
+To calculate this average, let $A=\sum_k\alpha_k$ and write $\mathcal B(\alpha)=\prod_k\Gamma(\alpha_k)/\Gamma(A)$ for the integral of the unnormalized Dirichlet density. Multiplying by $p_k$ raises one exponent by one. With $e_k$ the unit vector for label $k$, the prior mean is therefore
+\begin{equation}
+\mu_k=\E[p_k\mid\alpha]
+=\frac{\mathcal B(\alpha+e_k)}{\mathcal B(\alpha)}
+=\frac{\alpha_k}{A},
+\label{eq:mean}
+\end{equation}
+where $\Gamma(x+1)=x\Gamma(x)$ cancels the common factors. Replacing $\alpha$ by $\alpha+y$ gives the next-vote probability
+\begin{equation}
+q_k(y;\alpha)=P(V=k\mid y,\alpha)
+=\frac{\alpha_k+y_k}{A+n}.
+\label{eq:predict}
+\end{equation}
+
+Even unseen labels retain positive probability. For $n>0$, Eq.~\eqref{eq:predict} weights the prior mean $\mu_k$ by $A/(A+n)$ and the observed frequency $y_k/n$ by $n/(A+n)$. A higher concentration $A$ gives the prior more influence.
 
 \subsection{A mixture for two patterns of disagreement}
-Among 604 MNLI pairs with fewer than 60 votes for the leading label, \citet[Table 4]{jiang} counted labels receiving at least 20 votes. They found 291 E--N splits, 205 N--C, 32 E--C and 76 three-way splits. These patterns motivate two components with opposite orderings of E and C. Neutral can dominate either.
+A single Dirichlet pulls all pairs toward one corpus mean. Yet among 604 MNLI pairs with fewer than 60 votes for the leading label, \citet[Table 4]{jiang} found 291 E--N splits, 205 N--C, 32 E--C and 76 three-way splits, counting labels with at least 20 votes.
 
-For each corpus draw $w_s\sim\mathrm{Beta}(2,2)$ and set $\pi_s=(w_s,1-w_s)$. The beta density $6w_s(1-w_s)$ discourages nearly empty components. For each component $z$ draw independent $b_{sz},u_{sz}\sim\mathcal N(0,1)$ and $d_{sz}\sim\mathrm{HalfNormal}(1)$, the absolute value of a standard normal. With $t_1=1$, $t_2=-1$ and indices omitted on the right,
-\[
-\begin{aligned}
-\ln\alpha_{sz}&=(b+t_zd,\ u,\ b-t_zd),\\
-z_i\mid s&\sim\cat(\pi_s),\\
-p_i\mid s,z_i&\sim\Dir(\alpha_{s z_i}).
-\end{aligned}
-\]
-Exponentiation ensures positivity. Dividing the E and C means cancels the concentration and leaves $\exp(2t_zd)$. The sign determines which label is more probable, while $u$ lets neutral dominate either component. We draw the component once per pair, so it describes a pattern of disagreement across items.
+We therefore mix two Dirichlet distributions per corpus. Each pair draws a latent component $z_i\in\{1,2\}$ once with probabilities $\pi_s=(w_s,1-w_s)$, then draws $p_i\mid s,z_i\sim\Dir(\alpha_{s z_i})$.
 
-To see what mixing adds, fix the population parameters and write $\mu_{zj}$ for the mean of $p_j$ in component $z$. The law of total covariance gives
+To reflect the two most common splits, component 1 favors E over C (E--N) and component 2 favors C over E (N--C). For each component $z$, set $\ln\alpha=(b+t_zd,u,b-t_zd)$ with $d\ge0$. Taking the ratio of the means $\mu_k=\alpha_k/A$ in Eq.~\eqref{eq:mean} cancels $A$,
 \[
-\begin{aligned}
-\operatorname{Cov}(p_j,p_k)
-&=\sum_z\pi_z\operatorname{Cov}(p_j,p_k\mid z)\\
-&\quad+\operatorname{Cov}_{z}(\mu_{zj},\mu_{zk}).
-\end{aligned}
+\frac{\mu_E}{\mu_C}=\frac{\alpha_E}{\alpha_C}
+=\frac{e^{b+t_zd}}{e^{b-t_zd}}
+=\begin{cases}
+e^{2d}\ge1 & z=1,\ t_1=+1,\\
+e^{-2d}\le1 & z=2,\ t_2=-1.
+\end{cases}
 \]
-The first term averages covariances within components. The second arises because the component means themselves vary. This extra source of dependence relaxes the single prior's restriction. Comparing the models measures the combined effect of the mixture structure and its priors.
+The fixed sign $t_z$ orders the means. Individual pairs can reverse that order, and neutral can lead in either component. Each component in each corpus has independent $b,u\sim\mathcal N(0,1)$ and $d\sim\mathrm{HalfNormal}(1)$. We use $w_s\sim\mathrm{Beta}(2,2)$ to discourage empty components. The models thus differ in both structure and priors.
+
+\subsection{Learning the prior from training pairs}
+To learn either prior, we need the probability it assigns to the training counts. Integrating out $p$ in Eq.~\eqref{eq:evidence} gives the Dirichlet--multinomial probability \cite{holmes}
+\begin{equation}
+\begin{aligned}
+\DirMult(y\mid\alpha)
+&=\int P(y\mid p)f(p\mid\alpha)\,dp\\
+&=\frac{M(y)}{\mathcal B(\alpha)}
+\int\prod_k p_k^{\alpha_k+y_k-1}\,dp\\
+&=M(y)\frac{\mathcal B(\alpha+y)}{\mathcal B(\alpha)}.
+\end{aligned}
+\label{eq:dm}
+\end{equation}
+As in the posterior update, the exponents add. The remaining integral is the Dirichlet normalizer at $\alpha+y$.
+
+Let $\theta$ collect the population parameters across corpora. For the baseline these are the $\ln\alpha_{sk}$. For the mixture, $w_s$ sets the weights and $b_{sz},u_{sz},d_{sz}$ determine $\alpha_{sz}$.
+
+For training pair $i$ in corpus $s_i$, the baseline assigns its 100-vote counts $c_i$ probability $\DirMult(c_i\mid\alpha_{s_i})$. The mixture averages over the unknown component,
+\[
+P(c_i\mid\theta)=\sum_{z=1}^2\pi_{s_i z}\DirMult(c_i\mid\alpha_{s_i z}).
+\]
+Given $\theta$, training pairs are independent, so their probabilities multiply. Bayes' rule combines this likelihood for all counts $c$ with the prior $p(\theta)$,
+\begin{equation}
+p(\theta\mid c)=\frac{p(\theta)P(c\mid\theta)}{P(c)}
+\propto p(\theta)\prod_{i\in\mathrm{train}}P(c_i\mid\theta).
+\label{eq:population}
+\end{equation}
+Since $P(c)$ is constant in $\theta$, we can omit it when sampling from Eq.~\eqref{eq:population} with PyMC's No-U-Turn Sampler \cite{nuts}. We sample six baseline or 14 mixture parameters across both corpora.
+
+\subsection{Posterior prediction for a new sentence pair}
+Equation~\eqref{eq:predict} predicts the next vote when $\alpha$ is known. Training leaves us with uncertainty about $\alpha$, even for the single Dirichlet. To carry this uncertainty into our prediction, we use $L$ draws $\theta^{(1)},\ldots,\theta^{(L)}$ from the population posterior in Eq.~\eqref{eq:population}. For a new pair in corpus $s$, draw $\ell$ gives one vector $\alpha_s^{(\ell)}$ under the baseline. Under the mixture it gives two vectors $\alpha_{sz}^{(\ell)}$ and their weights $\pi_{sz}^{(\ell)}$.
+
+\paragraph{Updating the weights.}
+Before we see any votes on this pair, we give each draw equal weight $1/L$. Within a draw, the probability of component $z$ is $\pi_{sz}^{(\ell)}$, so their joint weight is $\pi_{sz}^{(\ell)}/L$. Once we observe $y$, combinations that assigned these counts higher probability gain weight relative to the others. By Bayes' rule, we multiply each initial weight by the Dirichlet--multinomial likelihood in Eq.~\eqref{eq:dm} and normalize over all draws and components. The common factor $1/L$ cancels, leaving the posterior weight
+\begin{equation}
+r_{\ell z}(y)=
+\frac{\pi^{(\ell)}_{sz}\DirMult(y\mid\alpha^{(\ell)}_{sz})}
+{\sum_{h,j}\pi^{(h)}_{sj}\DirMult(y\mid\alpha^{(h)}_{sj})}.
+\label{eq:weights}
+\end{equation}
+\paragraph{Combining the predictions.}
+The same votes also change what each component predicts. They update its pseudocounts to $\beta_{\ell z}=\alpha^{(\ell)}_{sz}+y$, with total $B_{\ell z}=\sum_k\beta_{\ell z,k}$. By Eq.~\eqref{eq:predict}, this gives label $k$ probability $\beta_{\ell z,k}/B_{\ell z}$. Averaging these probabilities with the weights in Eq.~\eqref{eq:weights} gives our forecast for \ref{rq:prediction},
+\begin{equation}
+q_k(y)=\sum_{\ell,z}r_{\ell z}(y)\frac{\beta_{\ell z,k}}{B_{\ell z}}.
+\label{eq:mixture}
+\end{equation}
+For the single Dirichlet, we set $\pi_{s1}=1$ and sum only over draws. The votes still reweight those draws because different values of $\alpha_s$ assign different probabilities to $y$. In both models, each pair updates its own copy of the fitted prior, so observing a vote leaves all other pairs' forecasts unchanged.
 
 \paragraph{Empirical comparison.}
-To probe the two-component restriction, we also mix $\Dir(c_j+\tfrac12\mathbf 1)$ equally over training pairs $j$ in the same corpus. Each term is the posterior from one panel with half a count per label, keeping every response possible. This prior can capture detail that two broad components miss, but it may carry sampling noise from the training panels into prediction. We introduced this prior after inspecting validation results and treat it as exploratory.
+To test whether two components miss finer patterns of disagreement, we also use one component $\Dir(c_i+\tfrac12\mathbf 1)$ per training pair. Components start with equal weight within each corpus, and the half count keeps every label possible. We treat this comparison as exploratory because we added it after examining validation results.
 
-\section{Inference and adaptive annotation}
-\subsection{Population inference}
-Averaging the likelihood over $p_i$ using Eq.~\eqref{eq:moment} with $v=y$ gives the Dirichlet--multinomial mass \cite{holmes}
-\[
-D(y\mid\alpha)=M(y)\frac{\mathcal B(\alpha+y)}{\mathcal B(\alpha)}.
-\]
-Let $\theta$ denote the population parameters and $s_i$ the corpus of pair $i$. Summing over the unknown component of each pair and using conditional independence across training pairs gives the posterior
-\[
-p(\theta\mid c)\propto p(\theta)
-\prod_{i\in\mathrm{train}}\sum_z\pi_{s_i z}D(c_i\mid\alpha_{s_i z}).
-\]
-Here $c$ denotes all training panels. The factors $M(c_i)$ cancel in posterior ratios because they are independent of $\theta$. Integrating out the item probabilities and summing over components leaves $2(1+2\cdot3)=14$ continuous mixture parameters. Their posterior has no conjugate update. We use PyMC's No-U-Turn Sampler, which follows gradients of the log posterior and adapts the trajectory length \cite{nuts}.
+\section{Adaptive allocation of annotations}
+Equation~\eqref{eq:mixture} predicts one reader's judgment. For \ref{rq:allocation}, we need to estimate how much observing that judgment would improve our prediction for another reader of the same pair. We rank pairs by this expected reduction in log loss.
 
-\subsection{Prediction for a new pair}
-We approximate the training posterior by $L$ equally weighted draws. Each new pair starts from the fitted prior for its corpus. Draw $\ell$ and component $z$ have prior mass $\pi_{sz}^{(\ell)}/L$. Bayes' rule multiplies this by the probability of the revealed counts and normalizes jointly over draws and components. The common $1/L$ cancels,
-\[
-r_{\ell z}(y)=
-\frac{\pi^{(\ell)}_{sz}D(y\mid\alpha^{(\ell)}_{sz})}
-{\sum_{h,j}\pi^{(h)}_{sj}D(y\mid\alpha^{(h)}_{sj})}.
-\]
-Thus the votes can favor both a component and a draw. Within each term, set $\beta_{\ell z}=\alpha^{(\ell)}_{sz}+y$ and $B_{\ell z}=\sum_k\beta_{\ell z,k}$. Averaging the posterior means gives
-\[
-q_k(y)=\sum_{\ell,z}r_{\ell z}(y)\frac{\beta_{\ell z,k}}{B_{\ell z}}.
-\]
-These updates affect only the pair receiving the judgment. For the empirical prior the sum runs over training pairs with equal initial weights.
+If we knew $p$, our expected log loss would be the entropy $H(p)=-\sum_b p_b\log_2 p_b$. Forecasting $q$ adds the Kullback--Leibler (KL) divergence $\sum_{b:p_b>0}p_b\log_2(p_b/q_b)$. By $-\ln t\ge 1-t$ with $t=q_b/p_b$, this extra loss is nonnegative and vanishes only for $q=p$ \cite{scoring}.
 
-\subsection{Expected predictive information gain}
-For a future judgment $V=b$, forecast $q$ incurs loss $-\log_2 q_b$ bits. Writing $-\log_2 q_b=-\log_2 p_b+\log_2(p_b/q_b)$ and averaging over $p$ gives
-\[
-\begin{aligned}
-\E_p[-\log_2 q_V]&=H(p)+D_{\rm KL}(p\Vert q),\\
-H(p)&=-\sum_b p_b\log_2 p_b,\\
-D_{\rm KL}(p\Vert q)&=\sum_b p_b\log_2(p_b/q_b).
-\end{aligned}
-\]
-Entropy $H$ is the expected loss when the forecast equals $p$. The Kullback--Leibler (KL) divergence is the extra loss. We omit zero-mass terms. Applying $-\ln t\ge1-t$ to $t=q_b/p_b$ and converting to bits gives
-\[
-D_{\rm KL}(p\Vert q)\ge
-\frac{1}{\ln 2}\sum_{b:p_b>0}(p_b-q_b)\ge0.
-\]
-Equality requires $q=p$, so log loss rewards accurate probabilities across all labels \cite{scoring}.
-
-Let $X$ be a requested judgment and $V$ a distinct future judgment on the same pair. They are independent given $p_i$ but can be dependent after averaging over $p_i$. By Eq.~\eqref{eq:two},
-\[
+\paragraph{Predicting two judgments.}
+Let $X$ be the requested vote and $V$ a distinct future vote on the same pair. Given $p_i$, the probability of labels $a$ then $b$ is $p_{ia}p_{ib}$. Averaging over $p_i$ requires a second moment. Multiplying a Dirichlet density by $p_a p_b$ adds one count for each label, twice for the same label. Applying the gamma recurrence twice gives $\alpha_a(\alpha_b+\delta_{ab})/[A(A+1)]$, where $\delta_{ab}$ is one if $a=b$ and zero otherwise. Averaging with the weights in Eq.~\eqref{eq:weights} gives
+\begin{equation}
 \begin{aligned}
 J_{ab}&=P(X=a,V=b\mid y)=\E[p_{ia}p_{ib}\mid y]\\
 &=\sum_{\ell,z}r_{\ell z}(y)
 \frac{\beta_{\ell z,a}(\beta_{\ell z,b}+\delta_{ab})}
 {B_{\ell z}(B_{\ell z}+1)}.
 \end{aligned}
-\]
+\label{eq:joint}
+\end{equation}
 Row $a$ sums to $q_a(y)$ since $\sum_b p_{ib}=1$. Conditional probability therefore gives $q_b(y+e_a)=J_{ab}/q_a(y)$. Subtracting the new loss from the old and averaging over both judgments yields
 \begin{equation}
 \begin{aligned}
@@ -167,6 +191,7 @@ This is mutual information at history $y$, the KL divergence between the joint d
 For $N$ equally weighted pairs, a new judgment changes one forecast and reduces expected mean loss by $U/N$. We choose the eligible pair with largest $U$, observe its next judgment, update its counts and repeat. This greedy policy maximizes the one-step gain \cite{epig}. It need not optimize the entire budget, and gains measured on human judgments can have either sign.
 
 \section{Experimental protocol}
+Since 455 of 2,627 premises recur, we split by premise within corpus (seed 42) into 1,863 training, 631 validation and 619 test pairs.
 \paragraph{Inference checks.}
 We ran four chains per fit with 1,000 warmup and 1,000 retained draws each (seed 47, target acceptance 0.95 for the baseline and 0.93 for the mixture). Neither fit produced a divergence, which would signal numerical problems along a sampling trajectory. The rank statistic $\widehat R$ compares between-chain and within-chain variation and should approach one. Its maximum was 1.0026 and 1.0039, respectively. To check the allocation decision directly, we ranked voting histories by predicted gain separately for each chain. The lowest correlation between two chains' rankings was 0.9964 across the two corpora and depths 1, 4 and 9.
 
@@ -174,10 +199,11 @@ To check whether the procedure recovers the joint probabilities that drive alloc
 
 \paragraph{Budget and scoring.}
 In each replay we permute the 100 judgments per evaluation pair, withhold 80 for scoring and make 20 available in order. Every policy sees one vote per pair and requests $4N$ more at the primary budget. This spends 3,155 votes on validation and 3,095 on test. Policies share vote streams and tie priorities. For the reserved test we reused the exact training posterior draws and kept the evaluation settings fixed. With $h_{ik}$ hidden votes for label $k$, the mean loss is
-\[
+\begin{equation}
 \mathcal L=-\frac{1}{80N}\sum_i\sum_k h_{ik}\log_2 q_{ik}(y_i).
-\]
-Each pair contributes equally regardless of spending. We compare predictors at five votes each. Our primary allocation comparison fixes the mixture predictor and varies how the same budget is spent.
+\label{eq:loss}
+\end{equation}
+Equation~\eqref{eq:loss} weights pairs equally regardless of spending. We compare predictors at five votes each. Our primary allocation comparison fixes the mixture predictor and varies how the same budget is spent.
 
 \paragraph{Uncertainty.}
 We average paired loss differences over 100 permutations (seeds 1000--1099). The Monte Carlo standard error is the sample standard deviation of the paired differences divided by $\sqrt{100}$ \cite{morris}. It measures variation due to the random reveal order.
@@ -252,7 +278,7 @@ Here $\binom{m}{j}$ counts ways to choose $j$ of $m$ positions. The numerator co
 g_i(y)=\sum_{a,b}\frac{t_{ia}(t_{ib}-\delta_{ab})}{R(R-1)}
 \log_2\frac{q_b(y+e_a)}{q_b(y)}.
 \]
-The minus sign reflects depletion of a fixed panel. The plus sign in $J_{ab}$ reflects learning about $p_i$. Starting with equally likely pairs, Bayes' rule weights each by its chance of producing $y$. We compare $U(y)$ with $\sum_i\omega_i(y)g_i(y)/\sum_i\omega_i(y)$ over eligible panels within each corpus. Only the evaluator sees full panels.
+The minus sign reflects depletion of a fixed panel. The plus sign in Eq.~\eqref{eq:joint} reflects learning about $p_i$. Starting with equally likely pairs, Bayes' rule weights each by its chance of producing $y$. We compare $U(y)$ with $\sum_i\omega_i(y)g_i(y)/\sum_i\omega_i(y)$ over eligible panels within each corpus. Only the evaluator sees full panels.
 
 \begin{figure}[t]
 \centering
