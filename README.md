@@ -49,3 +49,9 @@ The raw `artifacts/intervals.csv` uses the subtraction order in each row name. F
 ## Build the paper
 
 Run `./report/compile.sh` from the repository root with a LaTeX installation including latexmk, BibTeX and TikZ. The command builds [report/report.pdf](report/report.pdf) from [report/report.tex](report/report.tex). The two figures and the table are typeset directly in the source. The summary commands export their values for verification.
+
+## AI use disclosure
+
+We used OpenAI Codex to write the code that ran the experiments and produced the results reported in the paper. We manually inspected and verified key parts of the implementation, including the [model definitions](src/models.py) and the [calculation of log loss](src/scoring.py).
+
+Codex also helped us identify and review relevant papers, draft passages and refine the wording of the report. We substantially revised the report’s content and structure through several rounds of manual review and editing.

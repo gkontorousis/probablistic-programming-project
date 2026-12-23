@@ -16,17 +16,19 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-A majority label can hide substantial disagreement among readers of the same sentence pair. We study how accurately five judgments predict another reader's response in natural language inference. Using ChaosNLI, we learn a prior over response probabilities from pairs with 100 judgments each. On 619 held-out pairs, a two-component Dirichlet mixture reduced mean log loss by 1.31\% relative to a single Dirichlet per corpus. An exploratory prior with one component per training pair reduced loss by a further 0.40\%. Both parametric models generated more three-way splits than we observed in the training panels, even though the mixture improved prediction in both corpora.
+A majority label can hide substantial disagreement among readers of the same sentence pair. We study how accurately five judgments predict another reader's response in natural language inference. Readers often split between entailment and neutral or between neutral and contradiction. To capture these two patterns, we model response probabilities using a mixture of two Dirichlet distributions. We learn the mixture from ChaosNLI sentence pairs with 100 judgments each. On 619 held-out pairs, the mixture reduced mean log loss by 1.31\% relative to a single Dirichlet per corpus. Despite this improvement, the mixture overestimated how often all three labels received substantial support among pairs with high disagreement.
 \end{abstract}
 
 \section{Introduction}
 In natural language inference (NLI), readers judge whether a premise entails a hypothesis (E), leaves it open (neutral, N), or contradicts it (C). A common way to assign a single label to a sentence pair is to take a majority vote. The same label can then represent near unanimity or a narrow majority. In reducing the votes to a single label, we lose information about how likely another reader is to agree.
 
-To study what happens when the majority is narrow, \citet{nie} selected sentence pairs from SNLI and MNLI for which the leading label received just three of five votes. They collected 100 new judgments per pair as part of ChaosNLI. The most frequent response in the larger panel differed from the original majority label for about a quarter of the selected SNLI pairs and nearly a third of the selected MNLI pairs \citep[Table~2]{nie}. Even in the larger panels, readers often disagreed. Some of this variation has a linguistic basis. Readers may agree on what a premise says yet differ in the assumptions they are willing to make about what it implies \cite{jiang}.
+To study what happens when the majority is narrow, \citet{nie} selected sentence pairs from SNLI and MNLI for which the leading label received just three of five votes. They collected 100 new judgments per pair as part of ChaosNLI. The most frequent response in the larger panel differed from the original majority label for about a quarter of the selected SNLI pairs and nearly a third of the selected MNLI pairs \citep{nie}. Even in the larger panels, readers often disagreed. Some of this variation has a linguistic basis. Readers may agree on what a premise says yet differ in the assumptions they are willing to make about what it implies \cite{jiang}.
 
 One way to study this disagreement is to infer an underlying class for each pair. \citet{gruber} take this approach on the SNLI subset of ChaosNLI and examine how the boundaries between inferred classes vary with the number of judgments available. Our interest is in the judgments themselves. Even if we knew which label the writer intended, we would still need to estimate how often readers choose each of the three labels.
 
-We therefore study how accurately we can predict another reader's judgment from a few votes on the same sentence pair. With so few observations, even a plausible response may be missing from the votes we see. To estimate how likely another reader is to choose it, we draw on patterns of disagreement across other pairs in the same corpus. We give each pair its own distribution over responses and learn a Bayesian prior over these distributions from pairs with 100 judgments each.
+Collecting 100 judgments for every sentence pair is costly. With only a handful of votes, however, the observed frequencies can give a misleading impression of how a larger group of readers would respond. Even a plausible response may go unobserved.
+
+We therefore study how accurately we can predict another reader's judgment from a few votes on the same pair. To interpret those votes, we draw on larger panels collected for other pairs in the same corpus. We give each pair its own distribution over responses and learn a Bayesian prior over these distributions from pairs with 100 judgments each.
 
 Our baseline uses a single Dirichlet prior, which pulls every estimate toward the same corpus average. Yet \citet{jiang} found two common patterns of disagreement in MNLI. On some pairs, readers split mainly between entailment and neutral. On others, they split between neutral and contradiction. We therefore compare the baseline with a mixture of two Dirichlet distributions. The votes on a new pair help determine how much each pattern influences the prediction.
 
@@ -93,7 +95,7 @@ Even unseen labels retain positive probability. For $n>0$, Eq.~\eqref{eq:predict
 
 \subsection{A mixture for two patterns of disagreement}
 \label{sec:patterns}
-A single Dirichlet pulls all pairs toward one corpus mean. Yet among 604 MNLI pairs with fewer than 60 votes for the leading label, \citet[Table 4]{jiang} found 291 E--N splits, 205 N--C, 32 E--C and 76 three-way splits, counting labels with at least 20 votes.
+A single Dirichlet pulls all pairs toward one corpus mean. Yet among 604 MNLI pairs with fewer than 60 votes for the leading label, \citet{jiang} found 291 E--N splits, 205 N--C, 32 E--C and 76 three-way splits, counting labels with at least 20 votes.
 
 We therefore mix two Dirichlet distributions per corpus. Each pair draws a latent component $z_i\in\{1,2\}$ once with probabilities $\pi_s=(w_s,1-w_s)$, then draws $p_i\mid s,z_i\sim\Dir(\alpha_{s z_i})$.
 
@@ -183,8 +185,7 @@ For pair $i$, let $y_i$ be the counts of the five revealed votes and $q_{ik}(y_i
 \end{equation}
 Each pair contributes equally to Eq.~\eqref{eq:loss}. We compare predictors by their mean log loss, with lower values indicating better predictions.
 
-\paragraph{Exploratory comparison.}
-After examining the validation results, we added an empirical prior to assess whether two components miss finer patterns of disagreement. Within each corpus, we gave each training pair $i$ an equally weighted component $\Dir(c_i+\tfrac12\mathbf 1)$. The half count keeps every label possible. We used the same five votes to update the component weights and predictions as in Section~\ref{sec:prediction} and compared the resulting log loss with that of the two-component mixture.
+After examining the validation results, we added an exploratory comparison to assess what two components might miss. We constructed an empirical prior with one equally weighted component $\Dir(c_i+\tfrac12\mathbf 1)$ per training pair $i$ in the same corpus. The half count keeps every label possible. We updated this prior using the same five votes and the procedure in Section~\ref{sec:prediction}.
 
 \subsection{Uncertainty in the comparison}
 Table~\ref{tab:performance} reports each model's mean loss over 100 random vote partitions (seeds 1000--1099). To assess the mixture's advantage, we paired the models on each partition and subtracted the mixture's pooled loss from the single Dirichlet's. The standard deviation of these paired reductions divided by $\sqrt{100}$ gives the Monte Carlo standard error (MCSE) of their mean \cite{morris}.
@@ -224,7 +225,9 @@ The mixture constrains the ordering of entailment and contradiction within each 
 
 In SNLI, both components assign about 48\% probability to neutral. They differ mainly in the probability of entailment, 38.7\% in the first component and just 7.4\% in the second. Before seeing any votes, the model gives the first component more than twice the weight of the second (71.6\% versus 28.4\%).
 
-In MNLI, the components have similar weights (52.9\% and 47.1\%). Entailment leads in the first and neutral in the second. The components also differ in how strongly they pull predictions toward their means. After five votes, the prior mean receives 67\% of the weight in the first component's forecast and 46\% in the second, averaging $A/(A+5)$ from Eq.~\eqref{eq:predict} over the training posterior.
+In MNLI, the similar mixture weights (52.9\% and 47.1\%) suggest that both patterns are common among the selected pairs. Here the most probable response changes between components. Entailment leads in the first (62.6\%) and neutral in the second (48.8\%). We constrained only the ordering of entailment and contradiction, so the difference in neutral probabilities (31.0\% versus 48.8\%) reflects what the model learned from the training pairs.
+
+The mixture weights describe how common each pattern is. Within each component, the concentration $A$ determines how strongly the prior mean influences the forecast. After five votes, the prior mean receives 67\% of the weight in the first component's forecast and 46\% in the second, averaging $A/(A+5)$ from Eq.~\eqref{eq:predict} over the training posterior.
 
 \subsection{Predictive performance}
 \label{sec:performance}
@@ -254,13 +257,19 @@ With five votes per pair, the mixture achieved lower log loss than the single Di
 
 The mixture's reduction in pooled loss was statistically significant on both splits. In each case, the paired 95\% bootstrap interval for the reduction lay entirely above zero.
 
-\paragraph{Exploratory empirical prior.}
-The empirical prior, introduced after inspecting validation results, achieved the lowest loss in both corpora. Its pooled loss was 1.08606 bits per judgment on validation and 1.09393 on test. Both bootstrap intervals also favored the empirical prior over the mixture.
+In the exploratory comparison, the empirical prior achieved lower loss than the mixture in both corpora. Its pooled loss was 1.08606 bits per judgment on validation and 1.09393 on test, improving on the mixture's test loss by 0.40\%. Both paired bootstrap intervals favored the empirical prior.
 
 \subsection{Predictive check of three-way disagreement}
 A lower average loss can coexist with systematic errors on particular kinds of pairs. The mixture was motivated by two common ways in which readers split between labels. We therefore checked how often it generates panels in which all three labels attract substantial support.
 
-Following the thresholds in Section~\ref{sec:patterns}, we considered panels in which the leading label received fewer than 60 of 100 votes. Among these panels, we measured the fraction in which every label received at least 20 votes. For each model and corpus, we simulated 1,000 datasets of the same size as the training set for that corpus. For every pair we independently drew response probabilities from the fitted prior and generated 100 votes. We then compared the simulated fractions with the fraction in the training data (Figure~\ref{fig:panels}).
+Let $c_{ik}$ count the votes for label $k$ among the 100 judgments on pair $i$. Following Section~\ref{sec:patterns}, we define the set of high-disagreement pairs as $H=\{i:\max_k c_{ik}<60\}$. Among these pairs, the fraction with a three-way split is
+\begin{equation}
+T=\frac{\bigl|\{i\in H:\min_k c_{ik}\geq 20\}\bigr|}{|H|}.
+\label{eq:three-way}
+\end{equation}
+The numerator counts pairs in $H$ for which every label received at least 20 votes.
+
+For each model and corpus, we simulated 1,000 datasets matching the training set in size (903 pairs for SNLI and 960 for MNLI). For each pair, we independently selected one of the 4,000 posterior draws. In the mixture, we then sampled a component using that draw's weights. We drew the pair's response probabilities $p_i$ from the resulting Dirichlet distribution and generated 100 votes from $p_i$. We computed $T$ from Eq.~\eqref{eq:three-way} separately for each simulated dataset and compared the resulting values with $T$ in the training data (Figure~\ref{fig:panels}).
 
 \begin{figure}[t]
 \centering
@@ -268,18 +277,18 @@ Following the thresholds in Section~\ref{sec:patterns}, we considered panels in 
 \definecolor{checkblue}{HTML}{245779}
 \definecolor{observed}{HTML}{A64021}
 \foreach \tick in {0,10,20,30}{
-  \draw[black!15] (\tick,0) -- (\tick,10.2);
+  \draw[black!15] (\tick,0) -- (\tick,7.6);
   \node[anchor=north] at (\tick,0) {\tick\%};
 }
-\foreach \base/\name/\obs in {5.5/SNLI/6.8,0/MNLI/13.3}{
-  \node[anchor=west,font=\small\bfseries] at (-16,\base+4.55) {\name};
-  \draw[observed,very thick,dashed] (\obs,\base+.1) -- (\obs,\base+3.85);
-  \node[anchor=west,text=observed] at (\obs,\base+4.55) {Observed \obs\%};
+\foreach \base/\name/\obs in {4.2/SNLI/6.8,0/MNLI/13.3}{
+  \node[anchor=west,font=\small\bfseries] at (-16,\base+3.25) {\name};
+  \draw[observed,very thick,dashed] (\obs,\base+.1) -- (\obs,\base+2.55);
+  \node[anchor=west,text=observed] at (\obs,\base+3.25) {Observed \obs\%};
 }
 % Simulated 2.5th, 50th and 97.5th percentiles, in percent.
 \foreach \row/\name/\lo/\med/\hi in {
-  8.8/Single Dirichlet/15.45/20.43/25.55,7.5/Mixture/13.74/18.50/23.45,6.2/Empirical prior/3.98/7.57/11.86,
-  3.3/Single Dirichlet/23.75/28.10/32.91,2.0/Mixture/16.67/20.46/25.00,.7/Empirical prior/10.70/14.25/17.68}{
+  6.2/Single Dirichlet/15.45/20.43/25.55,4.9/Mixture/13.74/18.50/23.45,
+  2.0/Single Dirichlet/23.75/28.10/32.91,.7/Mixture/16.67/20.46/25.00}{
   \node[anchor=east] at (0,\row) {\name};
   \draw[checkblue,thick] (\lo,\row) -- (\hi,\row);
   \fill[checkblue] (\med,\row) circle (2.2pt);
@@ -291,17 +300,21 @@ Following the thresholds in Section~\ref{sec:patterns}, we considered panels in 
 
 On SNLI, 6.8\% of the high-disagreement training panels had a three-way split. The single Dirichlet generated a median of 20.4\% and the mixture 18.5\%. On MNLI the mixture brought the median down from 28.1\% to 20.5\%, still well above the observed 13.3\%. In both corpora the observed share fell below the central 95\% of simulations from either model.
 
-The empirical prior came closer, with medians of 7.6\% on SNLI and 14.2\% on MNLI. This agreement is unsurprising because the same training panels define its components.
+The empirical prior came closer to the observed shares, with simulated medians of 7.6\% on SNLI and 14.2\% on MNLI. This agreement is expected because each simulated pair draws its component uniformly from the same training panels used to compute the observed share.
 
 \section{Discussion and conclusion}
 Given five votes on a new sentence pair, the two-component mixture predicted another reader's judgment with a mean test loss of 1.098 bits. The improvement over a single Dirichlet was modest (1.31\%) and appeared in both corpora. Since both models saw exactly the same votes, the gain came from how they used the patterns learned from other pairs.
 
 The fitted SNLI components illustrate what a majority label can obscure. Neutral is the most probable response in both components (Figure~\ref{fig:profiles}). What distinguishes them is whether the remaining probability falls mostly on entailment or contradiction. The mixture lets those other votes influence how much weight each pattern receives when predicting the next response.
 
-\paragraph{Limits of the comparison.}
-The exploratory empirical prior reduced test loss by a further 0.40\%. This suggests that summarizing the training panels with two components leaves some predictive information unused. The comparison cannot tell us how much of the gain comes from the number of components alone, since the empirical prior also sets their concentrations and initial weights differently.
+In MNLI, the five votes help distinguish between two similarly common patterns that favor different labels. Allowing the forecast to shift toward either entailment or neutral may help explain why the mixture improved more on MNLI than on SNLI (Table~\ref{tab:performance}). Our comparison cannot separate this explanation from other differences between the corpora.
 
-ChaosNLI selected pairs on which the original readers disagreed. We also had 100 judgments per training pair. The results therefore leave open how well the same approach would work on a representative sample of NLI pairs or with fewer training judgments. At prediction time, two pairs from the same corpus with identical vote counts receive identical forecasts, even when different features of the text led readers to disagree. The bootstrap intervals condition on the fitted models and cannot account for readers who may have annotated multiple premises.
+With two components per corpus, we can describe the response probabilities of each pattern and estimate how common it is. The lower loss of the empirical prior suggests that this summary leaves some predictive information unused. That prior retains one component per training pair and also sets concentrations and weights differently, so we cannot attribute its advantage to the number of components alone. A natural next step is to fit a Bayesian mixture with a few more components and examine whether they capture additional patterns of disagreement.
+
+\paragraph{Limits of the comparison.}
+The Bayesian framework allows for near-unanimous agreement as well as disagreement. Our fitted priors, however, reflect the selection of pairs whose leading label received exactly three of five original votes. To assess how well the approach works on NLI pairs more generally, we would need to learn the priors and evaluate predictions on representative samples. A broader range of response patterns may call for a different number or structure of mixture components. We also used 100 judgments per training pair, leaving open how many would suffice to learn a useful prior.
+
+At prediction time, two pairs from the same corpus with identical vote counts receive identical forecasts, even when different features of the text led readers to disagree. The bootstrap intervals condition on the fitted models and cannot account for readers who may have annotated multiple premises.
 
 The mixture generated too many three-way splits (Figure~\ref{fig:panels}). One way to investigate the consequences for prediction would be to focus on pairs where only two labels appear in the first five votes. Comparing the probability assigned to the missing label with its frequency among withheld judgments would reveal whether the model systematically overestimates how often another reader will choose it.
 
